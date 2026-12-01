@@ -93,9 +93,12 @@ using ThermalTemperature = WPEFramework::Exchange::IPowerManager::ThermalTempera
 #define registerMethod(...)                 \
     for (uint8_t i = 1; GetHandler(i); i++) \
     GetHandler(i)->Register<JsonObject, JsonObject>(__VA_ARGS__)
-#define registerMethodLockedApi(...)        \
-    for (uint8_t i = 1; GetHandler(i); i++) \
-    Utils::Synchro::RegisterLockedApiForHandler(GetHandler(i), __VA_ARGS__)
+#define registerMethodLockedApi(methodName, ...)  \
+    do {                                          \
+        const std::string _lockedApiName(methodName); \
+        for (uint8_t i = 1; GetHandler(i); i++)   \
+        Utils::Synchro::RegisterLockedApiForHandler(GetHandler(i), _lockedApiName, __VA_ARGS__); \
+    } while (0)
 
 namespace WPEFramework {
 
