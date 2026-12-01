@@ -306,7 +306,11 @@ jobs:
         with:
           repository: rdkcentral/entservices-helpers
           path: entservices-helpers
-          ref: topic/RDKEMW-27137
+          ref: 3b99f8d5af2e33170aea4ecf06d04fdab73e8ee3
+
+      - name: Verify entservices-helpers logging dependency
+        run: |
+          grep -F '#include <core/Trace.h>' "$GITHUB_WORKSPACE/entservices-helpers/helpers/UtilsLogging.h"
 
       - name: Build entservices-helpers
         run: >
