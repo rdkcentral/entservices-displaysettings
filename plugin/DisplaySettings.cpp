@@ -2743,14 +2743,14 @@ namespace Plugin {
         sendNotify("faderControlChanged", params);
     }
 
-    void DisplaySettings::notifyPrimaryLanguageChange(std::string pLang)
+    void DisplaySettings::notifyPrimaryLanguageChange(const std::string& pLang)
     {
         JsonObject params;
         params["primaryLanguage"] = pLang;
         sendNotify("primaryLanguageChanged", params);
     }
 
-    void DisplaySettings::notifySecondaryLanguageChange(std::string sLang)
+    void DisplaySettings::notifySecondaryLanguageChange(const std::string& sLang)
     {
         JsonObject params;
         params["secondaryLanguage"] = sLang;

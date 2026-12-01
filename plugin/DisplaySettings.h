@@ -458,8 +458,8 @@ namespace WPEFramework {
                 );
             void notifyAssociatedAudioMixingChange(bool mixing);
             void notifyFaderControlChange(bool mixerbalance);
-            void notifyPrimaryLanguageChange(std::string pLang);
-            void notifySecondaryLanguageChange(std::string sLang);
+            void notifyPrimaryLanguageChange(const std::string& pLang);
+            void notifySecondaryLanguageChange(const std::string& sLang);
 	    void notifyVideoFormatChange(
                 uint32_t videoFormat
                 );
