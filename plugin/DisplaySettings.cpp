@@ -1667,7 +1667,7 @@ namespace Plugin {
                 auto* vp = DSHelper::AcquireSubInterface<Exchange::IDeviceSettingsVideoPort>();
                 if (vp != nullptr) {
                     Exchange::IDeviceSettingsVideoPort::VideoPortResolution vpRes;
-                    vpRes.name = resolution;
+                    vpRes.name = std::move(resolution);
                     // pixelResolution/aspectRatio/etc. will be resolved by DeviceSettings implementation
                     Core::hresult rc = vp->SetVideoPortResolution(videoHandle, vpRes, persist, isIgnoreEdid);
                     if (rc != Core::ERROR_NONE) {
