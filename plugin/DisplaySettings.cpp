@@ -7444,8 +7444,8 @@ namespace Plugin {
                     sendNotify("resolutionChanged", params);
                     return;
                 } else if (!firstResolutionSet) {
-                    firstDisplay = display;
-                    firstResolution = resolution;
+                    firstDisplay = std::move(display);
+                    firstResolution = std::move(resolution);
                     firstResolutionSet = true;
                 }
             }
