@@ -93,9 +93,12 @@ using ThermalTemperature = WPEFramework::Exchange::IPowerManager::ThermalTempera
 #define registerMethod(...)                 \
     for (uint8_t i = 1; GetHandler(i); i++) \
     GetHandler(i)->Register<JsonObject, JsonObject>(__VA_ARGS__)
-#define registerMethodLockedApi(...)        \
-    for (uint8_t i = 1; GetHandler(i); i++) \
-    Utils::Synchro::RegisterLockedApiForHandler(GetHandler(i), __VA_ARGS__)
+#define registerMethodLockedApi(methodName, ...)  \
+    do {                                          \
+        const std::string _lockedApiName(methodName); \
+        for (uint8_t i = 1; GetHandler(i); i++)   \
+        Utils::Synchro::RegisterLockedApiForHandler(GetHandler(i), _lockedApiName, __VA_ARGS__); \
+    } while (0)
 
 namespace WPEFramework {
 
@@ -1664,7 +1667,7 @@ namespace Plugin {
                 auto* vp = DSHelper::AcquireSubInterface<Exchange::IDeviceSettingsVideoPort>();
                 if (vp != nullptr) {
                     Exchange::IDeviceSettingsVideoPort::VideoPortResolution vpRes;
-                    vpRes.name = resolution;
+                    vpRes.name = std::move(resolution);
                     // pixelResolution/aspectRatio/etc. will be resolved by DeviceSettings implementation
                     Core::hresult rc = vp->SetVideoPortResolution(videoHandle, vpRes, persist, isIgnoreEdid);
                     if (rc != Core::ERROR_NONE) {
@@ -2740,14 +2743,14 @@ namespace Plugin {
         sendNotify("faderControlChanged", params);
     }
 
-    void DisplaySettings::notifyPrimaryLanguageChange(std::string pLang)
+    void DisplaySettings::notifyPrimaryLanguageChange(const std::string& pLang)
     {
         JsonObject params;
         params["primaryLanguage"] = pLang;
         sendNotify("primaryLanguageChanged", params);
     }
 
-    void DisplaySettings::notifySecondaryLanguageChange(std::string sLang)
+    void DisplaySettings::notifySecondaryLanguageChange(const std::string& sLang)
     {
         JsonObject params;
         params["secondaryLanguage"] = sLang;
@@ -5822,7 +5825,6 @@ namespace Plugin {
                                             Exchange::IDeviceSettingsAudio::AudioARCStatus arcSt4;
                                             arcSt4.arcType = Exchange::IDeviceSettingsAudio::AudioARCType::AUDIO_ARCTYPE_ARC;
                                             arcSt4.status = true;
-                                            audio->EnableARC(audioHandle, arcSt4);
                                             comResult = audio->EnableARC(audioHandle, arcSt4);
                                             if (comResult != Core::ERROR_NONE) {
                                                 LOGWARN("EnableARC failed for audioPort='%s', Error=%d", audioPort.c_str(), static_cast<int>(comResult));
@@ -7441,8 +7443,8 @@ namespace Plugin {
                     sendNotify("resolutionChanged", params);
                     return;
                 } else if (!firstResolutionSet) {
-                    firstDisplay = display;
-                    firstResolution = resolution;
+                    firstDisplay = std::move(display);
+                    firstResolution = std::move(resolution);
                     firstResolutionSet = true;
                 }
             }
