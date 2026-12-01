@@ -29,7 +29,7 @@ protected:
     {
         JsonObject parameters;
         JsonObject response;
-        EXPECT_EQ(Core::ERROR_NONE, (plugin->*method)(parameters, response));
+        EXPECT_EQ(Core::ERROR_NONE, ((*plugin).*method)(parameters, response));
         EXPECT_TRUE(response.HasLabel("success"));
     }
 
@@ -37,7 +37,7 @@ protected:
         const JsonObject& parameters, bool expectedSuccess)
     {
         JsonObject response;
-        EXPECT_EQ(Core::ERROR_NONE, (plugin->*method)(parameters, response));
+        EXPECT_EQ(Core::ERROR_NONE, ((*plugin).*method)(parameters, response));
         ASSERT_TRUE(response.HasLabel("success"));
         EXPECT_EQ(expectedSuccess, response["success"].Boolean());
     }
