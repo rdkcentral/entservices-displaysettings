@@ -5825,7 +5825,6 @@ namespace Plugin {
                                             Exchange::IDeviceSettingsAudio::AudioARCStatus arcSt4;
                                             arcSt4.arcType = Exchange::IDeviceSettingsAudio::AudioARCType::AUDIO_ARCTYPE_ARC;
                                             arcSt4.status = true;
-                                            audio->EnableARC(audioHandle, arcSt4);
                                             comResult = audio->EnableARC(audioHandle, arcSt4);
                                             if (comResult != Core::ERROR_NONE) {
                                                 LOGWARN("EnableARC failed for audioPort='%s', Error=%d", audioPort.c_str(), static_cast<int>(comResult));
