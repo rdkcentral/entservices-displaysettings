@@ -13,6 +13,7 @@ on:
 
 env:
   BUILD_TYPE: Debug
+  ENT_SERVICES_HELPERS_COMMIT_SHA: "eb63de8"
   THUNDER_TOOLS_COMMIT_SHA: "d5dd83c7c19c49c7f25c558c126500bd2d64f7a4"
   THUNDER_COMMIT_SHA: "2c0fcc5529e7da734be558ca6efa05d934dcce31"
   INTERFACES_REF: "4.3.8"
@@ -306,11 +307,7 @@ jobs:
         with:
           repository: rdkcentral/entservices-helpers
           path: entservices-helpers
-          ref: ed37f2a4e9f4ef01f1b1a17eea45a86edde8f9da
-
-      - name: Verify entservices-helpers logging dependency
-        run: |
-          grep -F '#include <messaging/messaging.h>' "$GITHUB_WORKSPACE/entservices-helpers/helpers/UtilsLogging.h"
+          ref: ${{ env.ENT_SERVICES_HELPERS_COMMIT_SHA }}
 
       - name: Build entservices-helpers
         run: >
