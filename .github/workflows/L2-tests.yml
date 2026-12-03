@@ -103,7 +103,7 @@ jobs:
         with:
           repository: rdkcentral/entservices-displaysettings
           path: entservices-displaysettings
-          ref: develop
+          ref: topic/RDKEMW-27137
 
       - name: Checkout entservices-powermanager
         uses: actions/checkout@v3
