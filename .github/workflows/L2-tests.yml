@@ -124,7 +124,7 @@ jobs:
         with:
           repository: rdkcentral/entservices-devicesettings
           path: entservices-devicesettings
-          ref: topic/RDKEMW-27137
+          ref: develop
 
       - name: Checkout rdk-halif-device_settings
         uses: actions/checkout@v3
