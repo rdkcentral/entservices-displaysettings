@@ -100,7 +100,11 @@ macro(add_plugin_test plugin_name test_files)
     add_plugin_test_ex(${plugin_opt} "${test_files}" "../../${plugin_name}" "${NAMESPACE}${plugin_name}")
 endmacro()
 
-# DisplaySettings plugin does not have L1 tests
+add_plugin_test_ex(PLUGIN_DISPLAYSETTINGS
+                   "tests/test_displaysettings.cpp"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/../../plugin"
+                   "${NAMESPACE}DisplaySettings")
+
 if(TEST_SRC)
 add_library(${MODULE_NAME} SHARED ${TEST_SRC})
 
