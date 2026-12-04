@@ -1,398 +1,638 @@
 /*
- * If not stated otherwise in this file or this component's LICENSE file the
- * following copyright and licenses apply:
- *
- * Copyright 2024 RDK Management
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
+* If not stated otherwise in this file or this component's LICENSE file the
+* following copyright and licenses apply:
+*
+* Copyright 2025 RDK Management
+*
+* Licensed under the Apache License, Version 2.0 (the "License");
+* you may not use this file except in compliance with the License.
+* You may obtain a copy of the License at
+*
+* http://www.apache.org/licenses/LICENSE-2.0
+*
+* Unless required by applicable law or agreed to in writing, software
+* distributed under the License is distributed on an "AS IS" BASIS,
+* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+* See the License for the specific language governing permissions and
+* limitations under the License.
+*/
 
 #include <gtest/gtest.h>
-#include <gmock/gmock.h>
-#include <string>
-#include <map>
-#include <vector>
-#include <cstdint>
 
-using namespace testing;
+#include "L2Tests.h"
+#include "L2TestsMock.h"
 
-// ============================================================================
-// MOCK IMPLEMENTATIONS FOR L2 INTEGRATION TESTING
-// ============================================================================
+using namespace WPEFramework;
 
-class MockDisplaySettingsIntegration {
-public:
-    std::map<std::string, int> portVolumes;
-    std::map<std::string, bool> portMuteStatus;
-    std::map<std::string, bool> portEnabledStatus;
-    std::vector<std::string> resolutionHistory;
-    std::vector<std::string> eventLog;
-    std::vector<std::string> notificationLog;
-    int eventSequenceCounter = 0;
+namespace {
+constexpr const char* kDisplaySettingsCallsign = "org.rdk.DisplaySettings.1";
+}
 
-    // Audio Port Coordination
-    void syncVolumeAllPorts(int level) {
-        for (auto& port : portVolumes) {
-            if (level >= 0 && level <= 10) {
-                port.second = level;
-            }
-        }
-    }
-
-    int getAverageVolume() {
-        if (portVolumes.empty()) return 0;
-        int sum = 0;
-        for (const auto& port : portVolumes) {
-            sum += port.second;
-        }
-        return sum / portVolumes.size();
-    }
-
-    void muteAllPorts(bool mute) {
-        for (auto& port : portMuteStatus) {
-            port.second = mute;
-        }
-    }
-
-    void disableAllPorts() {
-        for (auto& port : portEnabledStatus) {
-            port.second = false;
-        }
-    }
-
-    void initializePorts(const std::vector<std::string>& ports) {
-        for (const auto& port : ports) {
-            portVolumes[port] = 5;
-            portMuteStatus[port] = false;
-            portEnabledStatus[port] = true;
-        }
-    }
-
-    // Resolution Change Tracking
-    void changeResolution(const std::string& newResolution) {
-        resolutionHistory.push_back(newResolution);
-        logEvent("ResolutionChanged:" + newResolution);
-    }
-
-    bool isValidResolutionSequence() {
-        // Check for duplicate consecutive resolutions
-        for (size_t i = 1; i < resolutionHistory.size(); i++) {
-            if (resolutionHistory[i] == resolutionHistory[i-1]) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    int getResolutionChangeCount() {
-        return resolutionHistory.size();
-    }
-
-    // Event Handling
-    void OnResolutionChangeStart(const std::string& newRes) {
-        eventLog.push_back(std::to_string(eventSequenceCounter++) + ":ResPreChange:" + newRes);
-    }
-
-    void OnResolutionChangeEnd(const std::string& newRes) {
-        eventLog.push_back(std::to_string(eventSequenceCounter++) + ":ResPostChange:" + newRes);
-    }
-
-    void OnVideoFormatUpdate(const std::string& format) {
-        eventLog.push_back(std::to_string(eventSequenceCounter++) + ":VideoFormat:" + format);
-    }
-
-    void OnAudioFormatUpdate(const std::string& format) {
-        eventLog.push_back(std::to_string(eventSequenceCounter++) + ":AudioFormat:" + format);
-    }
-
-    void OnAudioPortConnected(const std::string& port) {
-        eventLog.push_back(std::to_string(eventSequenceCounter++) + ":PortConnected:" + port);
-    }
-
-    void OnHDMIHotplug(bool connected) {
-        eventLog.push_back(std::to_string(eventSequenceCounter++) + ":HDMIHotplug:" + (connected ? "connected" : "disconnected"));
-    }
-
-    // Notifications
-    void notifyAudioFormatChange(const std::string& format) {
-        notificationLog.push_back("AudioFormatChanged:" + format);
-    }
-
-    void notifyVideoFormatChange(const std::string& format) {
-        notificationLog.push_back("VideoFormatChanged:" + format);
-    }
-
-    void notifyFaderControlChange(int value) {
-        notificationLog.push_back("FaderControlChanged:" + std::to_string(value));
-    }
-
-    void notifyLanguageChange(const std::string& lang, bool isPrimary) {
-        notificationLog.push_back(std::string(isPrimary ? "PrimaryLanguage:" : "SecondaryLanguage:") + lang);
-    }
-
-    std::vector<std::string> getEventLog() {
-        return eventLog;
-    }
-
-    std::vector<std::string> getNotificationLog() {
-        return notificationLog;
-    }
-
-    void clearLogs() {
-        eventLog.clear();
-        notificationLog.clear();
-        eventSequenceCounter = 0;
-    }
-
-private:
-    void logEvent(const std::string& event) {
-        eventLog.push_back(std::to_string(eventSequenceCounter++) + ":" + event);
-    }
-};
-
-// ============================================================================
-// L2 INTEGRATION TESTS - EVENT HANDLING
-// ============================================================================
-
-class EventHandlingIntegrationTest : public Test {
+class DisplaySettingsL2Test : public L2TestMocks {
 protected:
-    MockDisplaySettingsIntegration settings;
+    void ConfigureDeviceSettingsHal()
+    {
+        ON_CALL(*p_dsAudioHalMock, dsGetAudioPort(::testing::_, ::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([](dsAudioPortType_t, int, intptr_t* handle) {
+                *handle = 2;
+                return dsERR_NONE;
+            }));
+        ON_CALL(*p_dsVideoPortHalMock, dsGetVideoPort(::testing::_, ::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([](dsVideoPortType_t, int, intptr_t* handle) {
+                *handle = 1;
+                return dsERR_NONE;
+            }));
+        ON_CALL(*p_dsVideoDeviceHalMock, dsGetVideoDevice(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([](int, intptr_t* handle) {
+                *handle = 3;
+                return dsERR_NONE;
+            }));
+        ON_CALL(*p_dsDisplayHalMock, dsGetDisplay(::testing::_, ::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([](dsVideoPortType_t, int, intptr_t* handle) {
+                *handle = 4;
+                return dsERR_NONE;
+            }));
+        ON_CALL(*p_dsVideoPortHalMock, dsIsDisplayConnected(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([](intptr_t, bool* connected) {
+                *connected = true;
+                return dsERR_NONE;
+            }));
+        ON_CALL(*p_dsVideoPortHalMock, dsIsVideoPortEnabled(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([](intptr_t, bool* enabled) {
+                *enabled = true;
+                return dsERR_NONE;
+            }));
+        ON_CALL(*p_dsAudioHalMock, dsIsAudioPortEnabled(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([](intptr_t, bool* enabled) {
+                *enabled = true;
+                return dsERR_NONE;
+            }));
+        ON_CALL(*p_dsAudioHalMock, dsGetAudioLevel(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([](intptr_t, float* level) {
+                *level = 50.0F;
+                return dsERR_NONE;
+            }));
+        ON_CALL(*p_dsAudioHalMock, dsSetAudioLevel(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Return(dsERR_NONE));
+        ON_CALL(*p_dsVideoPortHalMock, dsGetTVHDRCapabilities(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([](intptr_t, int* capabilities) {
+                *capabilities = dsHDRSTANDARD_HLG | dsHDRSTANDARD_HDR10;
+                return dsERR_NONE;
+            }));
+        ON_CALL(*p_dsVideoDeviceHalMock, dsGetSupportedVideoCodingFormats(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([](intptr_t, unsigned int* formats) {
+                *formats = dsVIDEO_CODEC_MPEGHPART2 | dsVIDEO_CODEC_MPEG4PART10 | dsVIDEO_CODEC_MPEG2;
+                return dsERR_NONE;
+            }));
+        ON_CALL(*p_dsVideoDeviceHalMock, dsGetVideoCodecInfo(::testing::_, ::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([](intptr_t, dsVideoCodingFormat_t, dsVideoCodecInfo_t* info) {
+                info->num_entries = 1;
+                info->entries[0].profile = static_cast<decltype(info->entries[0].profile)>(1);
+                info->entries[0].level = 42;
+                return dsERR_NONE;
+            }));
+    }
+
+    void ConfigurePowerManagerHal()
+    {
+        ON_CALL(*p_powerManagerHalMock, PLAT_DS_INIT())
+            .WillByDefault(::testing::Return(DEEPSLEEPMGR_SUCCESS));
+        ON_CALL(*p_powerManagerHalMock, PLAT_INIT())
+            .WillByDefault(::testing::Return(PWRMGR_SUCCESS));
+        ON_CALL(*p_powerManagerHalMock, PLAT_API_SetWakeupSrc(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Return(PWRMGR_SUCCESS));
+        ON_CALL(*p_powerManagerHalMock, PLAT_API_GetPowerState(::testing::_))
+            .WillByDefault(::testing::Invoke([](PWRMgr_PowerState_t* powerState) {
+                *powerState = PWRMGR_POWERSTATE_ON;
+                return PWRMGR_SUCCESS;
+            }));
+        ON_CALL(*p_powerManagerHalMock, PLAT_API_SetPowerState(::testing::_))
+            .WillByDefault(::testing::Return(PWRMGR_SUCCESS));
+        ON_CALL(*p_mfrMock, mfrGetTemperature(::testing::_, ::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [](mfrTemperatureState_t* state, int* temperature, int* wifiTemperature) {
+                    *state = static_cast<mfrTemperatureState_t>(0);
+                    *temperature = 90;
+                    *wifiTemperature = 25;
+                    return mfrERR_NONE;
+                }));
+    }
+
+    void DeactivateAndWait(const char* callsign)
+    {
+        std::string state;
+        const uint32_t stateStatus = GetPluginState(callsign, state);
+        EXPECT_EQ(Core::ERROR_NONE, stateStatus);
+        if (stateStatus != Core::ERROR_NONE || state == "deactivated") {
+            return;
+        }
+
+        if (state == "activated" || state == "suspended") {
+            (void)DeactivateService(callsign);
+        }
+
+        EXPECT_EQ(Core::ERROR_NONE,
+            WaitForPluginState(callsign, "deactivated", 10000));
+    }
+
+    void ActivateAndWait(const char* callsign)
+    {
+        std::string state;
+        if ((GetPluginState(callsign, state) == Core::ERROR_NONE) && (state == "activated")) {
+            return;
+        }
+
+        (void)ActivateServiceWithRetry(callsign, 3, 500);
+        EXPECT_EQ(Core::ERROR_NONE, WaitForPluginState(callsign, "activated", 10000));
+    }
+
+    DisplaySettingsL2Test()
+    {
+        ConfigureDeviceSettingsHal();
+        ConfigurePowerManagerHal();
+        ActivateAndWait("org.rdk.PowerManager");
+        ActivateAndWait("org.rdk.DeviceSettings");
+        ActivateAndWait("org.rdk.DisplaySettings");
+    }
+
+    ~DisplaySettingsL2Test() override
+    {
+        DeactivateAndWait("org.rdk.DisplaySettings");
+        DeactivateAndWait("org.rdk.DeviceSettings");
+        DeactivateAndWait("org.rdk.PowerManager");
+    }
 };
 
-TEST_F(EventHandlingIntegrationTest, ResolutionChangeEventSequence) {
-    settings.OnResolutionChangeStart("1920x1080");
-    settings.OnResolutionChangeEnd("1920x1080");
-    
-    auto events = settings.getEventLog();
-    ASSERT_EQ(events.size(), 2);
-    EXPECT_TRUE(events[0].find("ResPreChange") != std::string::npos);
-    EXPECT_TRUE(events[1].find("ResPostChange") != std::string::npos);
+TEST_F(DisplaySettingsL2Test, SetAudioDuckingRejectsMissingMode)
+{
+    JsonObject parameters;
+    JsonObject result;
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setAudioDucking", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
 }
 
-TEST_F(EventHandlingIntegrationTest, VideoFormatUpdateEvent) {
-    settings.OnVideoFormatUpdate("HDR10");
-    
-    auto events = settings.getEventLog();
-    ASSERT_EQ(events.size(), 1);
-    EXPECT_TRUE(events[0].find("VideoFormat") != std::string::npos);
+TEST_F(DisplaySettingsL2Test, SetEnableVideoPortRejectsMissingDisplay)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["enable"] = true;
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setEnableVideoPort", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
 }
 
-TEST_F(EventHandlingIntegrationTest, AudioFormatUpdateEvent) {
-    settings.OnAudioFormatUpdate("ATMOS");
-    
-    auto events = settings.getEventLog();
-    ASSERT_EQ(events.size(), 1);
-    EXPECT_TRUE(events[0].find("AudioFormat") != std::string::npos);
+TEST_F(DisplaySettingsL2Test, SetAudioDuckingRejectsInvalidMode)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["mode"] = "invalid_mode";
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setAudioDucking", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
 }
 
-TEST_F(EventHandlingIntegrationTest, AudioPortStateChangeEvent) {
-    settings.OnAudioPortConnected("HDMI_ARC");
-    
-    auto events = settings.getEventLog();
-    ASSERT_EQ(events.size(), 1);
-    EXPECT_TRUE(events[0].find("PortConnected") != std::string::npos);
+TEST_F(DisplaySettingsL2Test, SetAudioDuckingRejectsMissingMute)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["mode"] = "mute";
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setAudioDucking", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
 }
 
-TEST_F(EventHandlingIntegrationTest, HDMIHotplugEvent) {
-    settings.OnHDMIHotplug(true);
-    settings.OnHDMIHotplug(false);
-    
-    auto events = settings.getEventLog();
-    ASSERT_EQ(events.size(), 2);
+TEST_F(DisplaySettingsL2Test, SetAudioDuckingMuteSucceeds)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["mode"] = "mute";
+    parameters["mute"] = true;
+    parameters["audioPort"] = "SPDIF0";
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setAudioDucking", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_TRUE(result["success"].Boolean());
 }
 
-TEST_F(EventHandlingIntegrationTest, EventSequenceOrdering) {
-    settings.OnResolutionChangeStart("1280x720");
-    settings.OnVideoFormatUpdate("HDR");
-    settings.OnAudioFormatUpdate("DD");
-    
-    auto events = settings.getEventLog();
-    ASSERT_EQ(events.size(), 3);
-    
-    // Check sequence numbers are in order
-    for (size_t i = 1; i < events.size(); i++) {
-        EXPECT_LT(std::stoi(events[i-1].substr(0, 1)), std::stoi(events[i].substr(0, 1)));
+TEST_F(DisplaySettingsL2Test, SetAudioDuckingAttenuateSucceeds)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["mode"] = "attenuate";
+    parameters["enable"] = true;
+    parameters["relative"] = true;
+    parameters["volume"] = 0.37;
+    parameters["audioPort"] = "SPDIF0";
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setAudioDucking", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_TRUE(result["success"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, SetAudioDuckingRawRelativeStartSucceeds)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["mode"] = "raw";
+    parameters["action"] = "start";
+    parameters["duckingType"] = "relative";
+    parameters["level"] = 56;
+    parameters["audioPort"] = "SPDIF0";
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setAudioDucking", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_TRUE(result["success"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, SetAudioDuckingRawAbsoluteStopSucceeds)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["mode"] = "raw";
+    parameters["action"] = "stop";
+    parameters["duckingType"] = "absolute";
+    parameters["level"] = 100;
+    parameters["audioPort"] = "SPDIF0";
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setAudioDucking", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_TRUE(result["success"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, SetAudioDuckingRejectsInvalidAttenuateVolume)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["mode"] = "attenuate";
+    parameters["enable"] = true;
+    parameters["relative"] = false;
+    parameters["volume"] = 1.5;
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setAudioDucking", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, SetAudioDuckingRejectsInvalidRawLevel)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["mode"] = "raw";
+    parameters["action"] = "start";
+    parameters["duckingType"] = "absolute";
+    parameters["level"] = 101;
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setAudioDucking", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, SetAudioDuckingRejectsInvalidRawAction)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["mode"] = "raw";
+    parameters["action"] = "pause";
+    parameters["duckingType"] = "relative";
+    parameters["level"] = 40;
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setAudioDucking", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, SetAudioDuckingRejectsInvalidRawType)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["mode"] = "raw";
+    parameters["action"] = "start";
+    parameters["duckingType"] = "bad_type";
+    parameters["level"] = 40;
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setAudioDucking", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, SetEnableVideoPortDisablesConnectedDisplay)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["videoDisplay"] = "Internal0";
+    parameters["enable"] = false;
+
+    EXPECT_CALL(*p_dsVideoPortHalMock, dsEnableVideoPort(::testing::_, false))
+        .WillOnce(::testing::Return(dsERR_NONE));
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setEnableVideoPort", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_TRUE(result["success"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, SetEnableVideoPortRejectsDisconnectedDisplay)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["videoDisplay"] = "Internal0";
+    parameters["enable"] = false;
+
+    ON_CALL(*p_dsVideoPortHalMock, dsIsDisplayConnected(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke([](intptr_t, bool* connected) {
+            *connected = false;
+            return dsERR_NONE;
+        }));
+    EXPECT_CALL(*p_dsVideoPortHalMock, dsEnableVideoPort(::testing::_, ::testing::_))
+        .Times(0);
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setEnableVideoPort", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, SetEnableVideoPortReportsHalFailure)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["videoDisplay"] = "Internal0";
+    parameters["enable"] = true;
+
+    EXPECT_CALL(*p_dsVideoPortHalMock, dsEnableVideoPort(::testing::_, true))
+        .WillOnce(::testing::Return(dsERR_GENERAL));
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setEnableVideoPort", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, GetEnableVideoPortReturnsHalState)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["videoDisplay"] = "Internal0";
+
+    ON_CALL(*p_dsVideoPortHalMock, dsIsVideoPortEnabled(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke([](intptr_t, bool* enabled) {
+            *enabled = false;
+            return dsERR_NONE;
+        }));
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "getEnableVideoPort", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_TRUE(result["success"].Boolean());
+    ASSERT_TRUE(result.HasLabel("enable"));
+    EXPECT_FALSE(result["enable"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, GetSupportedVideoCodingFormatsReturnsHalCapabilities)
+{
+    JsonObject parameters;
+    JsonObject result;
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "getSupportedVideoCodingFormats", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_TRUE(result["success"].Boolean());
+    ASSERT_TRUE(result.HasLabel("supportedFormats"));
+    EXPECT_EQ(3u, result["supportedFormats"].Array().Length());
+}
+
+TEST_F(DisplaySettingsL2Test, GetSupportedVideoCodingFormatsReportsMissingVideoDevice)
+{
+    JsonObject parameters;
+    JsonObject result;
+
+    ON_CALL(*p_dsVideoDeviceHalMock, dsGetVideoDevice(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "getSupportedVideoCodingFormats", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, GetVideoCodecInfoRejectsUnsupportedCodec)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["codec"] = "VP9";
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "getVideoCodecInfo", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, GetVideoCodecInfoMapsH264)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["codec"] = "H264";
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "getVideoCodecInfo", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_TRUE(result["success"].Boolean());
+    ASSERT_TRUE(result.HasLabel("entries"));
+    EXPECT_EQ(1u, result["entries"].Array().Length());
+}
+
+TEST_F(DisplaySettingsL2Test, GetVideoCodecInfoMapsMpeg2)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["codec"] = "MPEG2";
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "getVideoCodecInfo", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_TRUE(result["success"].Boolean());
+    ASSERT_TRUE(result.HasLabel("entries"));
+    EXPECT_EQ(1u, result["entries"].Array().Length());
+}
+
+TEST_F(DisplaySettingsL2Test, GetSupportedResolutionsReturnsEmptyWhenDisplayDisconnected)
+{
+    JsonObject parameters;
+    JsonObject result;
+
+    ON_CALL(*p_dsVideoPortHalMock, dsIsDisplayConnected(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke([](intptr_t, bool* connected) {
+            *connected = false;
+            return dsERR_NONE;
+        }));
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "getSupportedResolutions", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_TRUE(result["success"].Boolean());
+    ASSERT_TRUE(result.HasLabel("supportedResolutions"));
+    EXPECT_EQ(0u, result["supportedResolutions"].Array().Length());
+}
+
+TEST_F(DisplaySettingsL2Test, GetSupportedResolutionsReturnsCapabilitiesWhenConnected)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["videoDisplay"] = "INTERNAL";
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "getSupportedResolutions", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_TRUE(result["success"].Boolean());
+    ASSERT_TRUE(result.HasLabel("supportedResolutions"));
+}
+
+TEST_F(DisplaySettingsL2Test, GetSupportedResolutionsUsesDefaultPort)
+{
+    JsonObject parameters;
+    JsonObject result;
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "getSupportedResolutions", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_TRUE(result["success"].Boolean());
+    ASSERT_TRUE(result.HasLabel("supportedResolutions"));
+}
+
+TEST_F(DisplaySettingsL2Test, CoversDisplayInformationEndpoints)
+{
+    const std::vector<const char*> methods = {
+        "getConnectedVideoDisplays",
+        "getConnectedAudioPorts",
+        "getSupportedVideoDisplays",
+        "getSupportedTvResolutions",
+        "getSupportedSettopResolutions",
+        "getSupportedAudioPorts",
+        "getSupportedAudioModes",
+        "getCurrentResolution",
+        "getAudioFormat",
+        "getVideoFormat",
+        "getColorDepthCapabilities",
+        "getCurrentOutputSettings",
+        "getZoomSetting",
+        "getTVHDRCapabilities",
+        "getSinkAtmosCapability",
+    };
+
+    for (const char* method : methods) {
+        JsonObject parameters;
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
     }
 }
 
-// ============================================================================
-// L2 INTEGRATION TESTS - AUDIO PORT COORDINATION
-// ============================================================================
+TEST_F(DisplaySettingsL2Test, CoversAudioControlEndpointsWithDefaultParameters)
+{
+    const std::vector<const char*> methods = {
+        "getBassEnhancer", "isSurroundDecoderEnabled", "getDRCMode",
+        "getSurroundVirtualizer", "getMISteering", "getGain", "getMuted",
+        "getVolumeLevel", "getMS12AudioCompression", "getDolbyVolumeMode",
+        "getDialogEnhancement", "getIntelligentEqualizerMode",
+        "getGraphicEqualizerMode", "getMS12AudioProfile",
+        "getSupportedMS12AudioProfiles", "getAssociatedAudioMixing",
+        "getFaderControl", "getPrimaryLanguage", "getSecondaryLanguage",
+        "getAudioDelay", "getSinkAtmosCapability", "getPreferredColorDepth",
+        "getColorDepthCapabilities", "getSupportedMS12Config", "getAudioEncoding",
+        "getDisplayAspectRatio"
+    };
 
-class AudioPortCoordinationTest : public Test {
-protected:
-    MockDisplaySettingsIntegration settings;
+    for (const char* method : methods) {
+        JsonObject parameters;
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
 
-    void SetUp() override {
-        settings.initializePorts({"HDMI", "ARC", "SPDIF", "USB"});
-    }
-};
-
-TEST_F(AudioPortCoordinationTest, SyncVolumeAcrossAllPorts) {
-    settings.syncVolumeAllPorts(7);
-    
-    int avg = settings.getAverageVolume();
-    EXPECT_EQ(avg, 7);
-}
-
-TEST_F(AudioPortCoordinationTest, GetAverageVolume) {
-    settings.portVolumes["HDMI"] = 5;
-    settings.portVolumes["ARC"] = 7;
-    settings.portVolumes["SPDIF"] = 9;
-    settings.portVolumes["USB"] = 7;
-    
-    int avg = settings.getAverageVolume();
-    EXPECT_EQ(avg, 7);  // (5+7+9+7)/4 = 28/4 = 7
-}
-
-TEST_F(AudioPortCoordinationTest, MuteAllPorts) {
-    settings.muteAllPorts(true);
-    
-    for (const auto& port : settings.portMuteStatus) {
-        EXPECT_TRUE(port.second);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
     }
 }
 
-TEST_F(AudioPortCoordinationTest, DisableAllPorts) {
-    settings.disableAllPorts();
-    
-    for (const auto& port : settings.portEnabledStatus) {
-        EXPECT_FALSE(port.second);
-    }
+TEST_F(DisplaySettingsL2Test, RejectsInvalidZoomSetting)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["zoomSetting"] = "invalid";
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setZoomSetting", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
 }
-
-TEST_F(AudioPortCoordinationTest, UnmuteAllPorts) {
-    settings.muteAllPorts(true);
-    settings.muteAllPorts(false);
-    
-    for (const auto& port : settings.portMuteStatus) {
-        EXPECT_FALSE(port.second);
-    }
-}
-
-// ============================================================================
-// L2 INTEGRATION TESTS - RESOLUTION CHANGE SCENARIOS
-// ============================================================================
-
-class ResolutionChangeScenarioTest : public Test {
-protected:
-    MockDisplaySettingsIntegration settings;
-};
-
-TEST_F(ResolutionChangeScenarioTest, SingleResolutionChange) {
-    settings.changeResolution("1920x1080");
-    
-    EXPECT_EQ(settings.getResolutionChangeCount(), 1);
-}
-
-TEST_F(ResolutionChangeScenarioTest, MultipleResolutionChanges) {
-    settings.changeResolution("1920x1080");
-    settings.changeResolution("1280x720");
-    settings.changeResolution("3840x2160");
-    
-    EXPECT_EQ(settings.getResolutionChangeCount(), 3);
-}
-
-TEST_F(ResolutionChangeScenarioTest, ResolutionHistoryTracking) {
-    settings.changeResolution("1920x1080");
-    settings.changeResolution("1280x720");
-    
-    auto history = settings.resolutionHistory;
-    ASSERT_EQ(history.size(), 2);
-    EXPECT_EQ(history[0], "1920x1080");
-    EXPECT_EQ(history[1], "1280x720");
-}
-
-TEST_F(ResolutionChangeScenarioTest, ValidResolutionSequence) {
-    settings.changeResolution("1920x1080");
-    settings.changeResolution("1280x720");
-    settings.changeResolution("3840x2160");
-    
-    EXPECT_TRUE(settings.isValidResolutionSequence());
-}
-
-TEST_F(ResolutionChangeScenarioTest, InvalidResolutionSequence) {
-    settings.changeResolution("1920x1080");
-    settings.changeResolution("1920x1080");  // Duplicate
-    
-    EXPECT_FALSE(settings.isValidResolutionSequence());
-}
-
-// ============================================================================
-// L2 INTEGRATION TESTS - NOTIFICATION SYSTEM
-// ============================================================================
-
-class NotificationSystemTest : public Test {
-protected:
-    MockDisplaySettingsIntegration settings;
-};
-
-TEST_F(NotificationSystemTest, AudioFormatChangeNotification) {
-    settings.notifyAudioFormatChange("ATMOS");
-    
-    auto notifications = settings.getNotificationLog();
-    ASSERT_EQ(notifications.size(), 1);
-    EXPECT_EQ(notifications[0], "AudioFormatChanged:ATMOS");
-}
-
-TEST_F(NotificationSystemTest, VideoFormatChangeNotification) {
-    settings.notifyVideoFormatChange("HDR10");
-    
-    auto notifications = settings.getNotificationLog();
-    ASSERT_EQ(notifications.size(), 1);
-    EXPECT_EQ(notifications[0], "VideoFormatChanged:HDR10");
-}
-
-TEST_F(NotificationSystemTest, FaderControlChangeNotification) {
-    settings.notifyFaderControlChange(75);
-    
-    auto notifications = settings.getNotificationLog();
-    ASSERT_EQ(notifications.size(), 1);
-    EXPECT_EQ(notifications[0], "FaderControlChanged:75");
-}
-
-TEST_F(NotificationSystemTest, PrimaryLanguageChangeNotification) {
-    settings.notifyLanguageChange("fra", true);
-    
-    auto notifications = settings.getNotificationLog();
-    ASSERT_EQ(notifications.size(), 1);
-    EXPECT_EQ(notifications[0], "PrimaryLanguage:fra");
-}
-
-TEST_F(NotificationSystemTest, SecondaryLanguageChangeNotification) {
-    settings.notifyLanguageChange("spa", false);
-    
-    auto notifications = settings.getNotificationLog();
-    ASSERT_EQ(notifications.size(), 1);
-    EXPECT_EQ(notifications[0], "SecondaryLanguage:spa");
-}
-
-TEST_F(NotificationSystemTest, MultipleNotifications) {
-    settings.notifyAudioFormatChange("ATMOS");
-    settings.notifyVideoFormatChange("HDR10");
-    settings.notifyFaderControlChange(50);
-    settings.notifyLanguageChange("deu", true);
-    
-    auto notifications = settings.getNotificationLog();
-    ASSERT_EQ(notifications.size(), 4);
-}
-
-// ============================================================================
-// MAIN TEST RUNNER
-// ============================================================================
-
-int main(int argc, char **argv) {
-    ::testing::InitGoogleTest(&argc, argv);
-    return RUN_ALL_TESTS();
-}
-
