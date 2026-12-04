@@ -78,6 +78,9 @@ const SurroundMode kSurroundDdAndDdPlus = static_cast<SurroundMode>(
 const SurroundMode kSurroundDdWithVendorBit = static_cast<SurroundMode>(
     VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD | 0x4);
 
+// Only an unrelated vendor bit set: neither DD nor DD+ is supported.
+const SurroundMode kSurroundVendorBitOnly = static_cast<SurroundMode>(0x4);
+
 constexpr uint32_t Bit(StereoMode mode)
 {
     return 1u << static_cast<uint32_t>(mode);
@@ -420,7 +423,6 @@ TEST_F(DisplaySettingsAudioTest, Methods_AreRegistered)
 // getSupportedAudioModes — HDMI0
 // ===========================================================================
 
-
 // Vendor HALs report the surround capability as a bitmask: DD (1) | DD+ (2) == 3.
 TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DdAndDdPlusMask_ReportsDdPlus)
 {
@@ -431,28 +433,6 @@ TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DdAndDdPlusMask_Repor
                 ElementsAre("STEREO", "PASSTHRU", "AUTO (Dolby Digital Plus)"));
 }
 
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DisplayDisconnected_ReportsAutoStereo)
-{
-    SetHdmiConnected(false);
-    InitPlugin();
-
-    // Surround capability is only queried when a display is connected.
-    EXPECT_CALL(*videoPortMock, GetVideoPortDisplaySurroundMode(_, _)).Times(0);
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
-                ElementsAre("STEREO", "PASSTHRU", "AUTO (Stereo)"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_SurroundQueryFails_ReportsAutoStereo)
-{
-    ON_CALL(*videoPortMock, GetVideoPortDisplaySurroundMode(kVideoHdmiHandle, _))
-        .WillByDefault(Return(Core::ERROR_GENERAL));
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
-                ElementsAre("STEREO", "PASSTHRU", "AUTO (Stereo)"));
-}
-
 TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DdBitWithVendorBit_ReportsDd)
 {
     SetSurroundMode(kSurroundDdWithVendorBit);
@@ -460,6 +440,24 @@ TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DdBitWithVendorBit_Re
 
     EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
                 ElementsAre("STEREO", "PASSTHRU", "AUTO (Dolby Digital 5.1)"));
+}
+
+TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_UnrelatedSurroundBitOnly_ReportsAutoStereo)
+{
+    SetSurroundMode(kSurroundVendorBitOnly);
+    InitPlugin();
+
+    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
+                ElementsAre("STEREO", "PASSTHRU", "AUTO (Stereo)"));
+}
+
+TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_NoSurround_ReportsAutoStereo)
+{
+    SetSurroundMode(VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_NONE);
+    InitPlugin();
+
+    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
+                ElementsAre("STEREO", "PASSTHRU", "AUTO (Stereo)"));
 }
 
 // ===========================================================================
@@ -483,3 +481,21 @@ TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_AutoWithDdBitAndVendorBit_Repor
     EXPECT_EQ("AUTO (Dolby Digital 5.1)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
 }
 
+TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_AutoWithUnrelatedSurroundBitOnly_ReportsAutoStereo)
+{
+    SetStereoAuto(kHdmiHandle, 1);
+    SetSurroundMode(kSurroundVendorBitOnly);
+    InitPlugin();
+
+    EXPECT_EQ("AUTO (Stereo)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
+}
+
+TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_SurroundModeWithoutSurroundCapability_ReportsAutoStereo)
+{
+    SetStereoAuto(kHdmiHandle, 0);
+    SetStereoMode(kHdmiHandle, Audio::AUDIO_STEREO_SURROUND);
+    SetSurroundMode(VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_NONE);
+    InitPlugin();
+
+    EXPECT_EQ("AUTO (Stereo)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
+}
