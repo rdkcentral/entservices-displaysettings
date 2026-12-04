@@ -72,6 +72,7 @@ cmake -G Ninja -S "$GITHUB_WORKSPACE" -B build/entservices-displaysettings \
 -DENABLE_SET_WAKEUP_SRC_CONFIG -DENABLE_THERMAL_PROTECTION \
 -DUSE_DRM_SCREENCAPTURE -DHAS_API_SYSTEM -DHAS_API_POWERSTATE \
 -DHAS_RBUS -DDISABLE_SECURITY_TOKEN -DENABLE_DEVICE_MANUFACTURER_INFO  -DTHUNDER_VERSION=4 -DTHUNDER_VERSION_MAJOR=4 -DTHUNDER_VERSION_MINOR=4" \
+-DCMAKE_EXE_LINKER_FLAGS="-lgcov" \
 
 cmake --build build/entservices-displaysettings --target install
 echo "======================================================================================"
