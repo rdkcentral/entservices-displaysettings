@@ -811,7 +811,7 @@ TEST_F(DisplaySettingsL2Test, ExercisesExplicitDisplayAndAudioPortQueries)
 
 TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetters)
 {
-    const auto invoke = [this](const char* method, const JsonObject& parameters) {
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
         JsonObject result;
         const uint32_t status = InvokeServiceMethod(
             kDisplaySettingsCallsign, method, parameters, result);
