@@ -249,9 +249,10 @@ TEST_F(AudioPortCoordinationTest, GetAverageVolume) {
     settings.portVolumes["HDMI"] = 5;
     settings.portVolumes["ARC"] = 7;
     settings.portVolumes["SPDIF"] = 9;
+    settings.portVolumes["USB"] = 7;
     
     int avg = settings.getAverageVolume();
-    EXPECT_EQ(avg, 7);  // (5+7+9)/3 = 21/3 = 7
+    EXPECT_EQ(avg, 7);  // (5+7+9+7)/4 = 28/4 = 7
 }
 
 TEST_F(AudioPortCoordinationTest, MuteAllPorts) {
