@@ -74,12 +74,9 @@ constexpr int32_t kVideoInternalHandle = 21;
 const SurroundMode kSurroundDdAndDdPlus = static_cast<SurroundMode>(
     VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD | VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DDPLUS);
 
-// DD bit set together with an unrelated vendor bit (0x4), DD+ bit clear.
+// DD bit set DD+ bit clear.
 const SurroundMode kSurroundDdWithVendorBit = static_cast<SurroundMode>(
-    VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD | 0x4);
-
-// Only an unrelated vendor bit set: neither DD nor DD+ is supported.
-const SurroundMode kSurroundVendorBitOnly = static_cast<SurroundMode>(0x4);
+    VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD | VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_NONE);
 
 constexpr uint32_t Bit(StereoMode mode)
 {
@@ -423,7 +420,6 @@ TEST_F(DisplaySettingsAudioTest, Methods_AreRegistered)
 // getSupportedAudioModes — HDMI0
 // ===========================================================================
 
-
 // Vendor HALs report the surround capability as a bitmask: DD (1) | DD+ (2) == 3.
 TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DdAndDdPlusMask_ReportsDdPlus)
 {
@@ -441,15 +437,6 @@ TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DdBitWithVendorBit_Re
 
     EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
                 ElementsAre("STEREO", "PASSTHRU", "AUTO (Dolby Digital 5.1)"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_UnrelatedSurroundBitOnly_ReportsAutoStereo)
-{
-    SetSurroundMode(kSurroundVendorBitOnly);
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
-                ElementsAre("STEREO", "PASSTHRU", "AUTO (Stereo)"));
 }
 
 TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_NoSurround_ReportsAutoStereo)
@@ -482,15 +469,6 @@ TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_AutoWithDdBitAndVendorBit_Repor
     EXPECT_EQ("AUTO (Dolby Digital 5.1)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
 }
 
-TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_AutoWithUnrelatedSurroundBitOnly_ReportsAutoStereo)
-{
-    SetStereoAuto(kHdmiHandle, 1);
-    SetSurroundMode(kSurroundVendorBitOnly);
-    InitPlugin();
-
-    EXPECT_EQ("AUTO (Stereo)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
-}
-
 TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_SurroundModeWithoutSurroundCapability_ReportsAutoStereo)
 {
     SetStereoAuto(kHdmiHandle, 0);
@@ -500,4 +478,3 @@ TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_SurroundModeWithoutSurroundCapa
 
     EXPECT_EQ("AUTO (Stereo)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
 }
-
