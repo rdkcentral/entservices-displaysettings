@@ -41,7 +41,7 @@ cmake -G Ninja -S "$GITHUB_WORKSPACE" -B build/entservices-displaysettings \
 -DRDK_SERVICES_COVERITY=ON \
 -DPLUGIN_POWERMANAGER=ON \
 -DPLUGIN_DISPLAYSETTINGS=ON \
--DCMAKE_CXX_FLAGS="-DEXCEPTIONS_ENABLE=ON \
+-DCMAKE_CXX_FLAGS="-DEXCEPTIONS_ENABLE=ON --coverage \
 -I ${GITHUB_WORKSPACE}/entservices-testframework/Tests/headers \
 -I ${GITHUB_WORKSPACE}/entservices-testframework/Tests/headers/audiocapturemgr \
 -I ${GITHUB_WORKSPACE}/entservices-testframework/Tests/headers/rdk/iarmbus \
@@ -70,6 +70,8 @@ cmake -G Ninja -S "$GITHUB_WORKSPACE" -B build/entservices-displaysettings \
 -DENABLE_SET_WAKEUP_SRC_CONFIG -DENABLE_THERMAL_PROTECTION \
 -DUSE_DRM_SCREENCAPTURE -DHAS_API_SYSTEM -DHAS_API_POWERSTATE \
 -DHAS_RBUS -DDISABLE_SECURITY_TOKEN -DENABLE_DEVICE_MANUFACTURER_INFO  -DTHUNDER_VERSION=4 -DTHUNDER_VERSION_MAJOR=4 -DTHUNDER_VERSION_MINOR=4" \
+-DCMAKE_EXE_LINKER_FLAGS="--coverage" \
+-DCMAKE_SHARED_LINKER_FLAGS="--coverage" \
 
 cmake --build build/entservices-displaysettings --target install
 echo "======================================================================================"
