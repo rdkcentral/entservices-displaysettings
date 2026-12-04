@@ -74,9 +74,9 @@ constexpr int32_t kVideoInternalHandle = 21;
 const SurroundMode kSurroundDdAndDdPlus = static_cast<SurroundMode>(
     VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD | VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DDPLUS);
 
-// DD bit set DD+ bit clear.
+// DD bit set together with an unrelated vendor bit (0x4), DD+ bit clear.
 const SurroundMode kSurroundDdWithVendorBit = static_cast<SurroundMode>(
-    VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD | VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_NONE);
+    VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD | 0x4 );
 
 constexpr uint32_t Bit(StereoMode mode)
 {
