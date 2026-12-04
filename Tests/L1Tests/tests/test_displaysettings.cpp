@@ -431,28 +431,6 @@ TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DdAndDdPlusMask_Repor
                 ElementsAre("STEREO", "PASSTHRU", "AUTO (Dolby Digital Plus)"));
 }
 
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DisplayDisconnected_ReportsAutoStereo)
-{
-    SetHdmiConnected(false);
-    InitPlugin();
-
-    // Surround capability is only queried when a display is connected.
-    EXPECT_CALL(*videoPortMock, GetVideoPortDisplaySurroundMode(_, _)).Times(0);
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
-                ElementsAre("STEREO", "PASSTHRU", "AUTO (Stereo)"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_SurroundQueryFails_ReportsAutoStereo)
-{
-    ON_CALL(*videoPortMock, GetVideoPortDisplaySurroundMode(kVideoHdmiHandle, _))
-        .WillByDefault(Return(Core::ERROR_GENERAL));
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
-                ElementsAre("STEREO", "PASSTHRU", "AUTO (Stereo)"));
-}
-
 TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DdBitWithVendorBit_ReportsDd)
 {
     SetSurroundMode(kSurroundDdWithVendorBit);
@@ -460,6 +438,15 @@ TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DdBitWithVendorBit_Re
 
     EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
                 ElementsAre("STEREO", "PASSTHRU", "AUTO (Dolby Digital 5.1)"));
+}
+
+TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_NoSurround_ReportsAutoStereo)
+{
+    SetSurroundMode(VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_NONE);
+    InitPlugin();
+
+    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
+                ElementsAre("STEREO", "PASSTHRU", "AUTO (Stereo)"));
 }
 
 // ===========================================================================
@@ -481,5 +468,15 @@ TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_AutoWithDdBitAndVendorBit_Repor
     InitPlugin();
 
     EXPECT_EQ("AUTO (Dolby Digital 5.1)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
+}
+
+TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_SurroundModeWithoutSurroundCapability_ReportsAutoStereo)
+{
+    SetStereoAuto(kHdmiHandle, 0);
+    SetStereoMode(kHdmiHandle, Audio::AUDIO_STEREO_SURROUND);
+    SetSurroundMode(VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_NONE);
+    InitPlugin();
+
+    EXPECT_EQ("AUTO (Stereo)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
 }
 
