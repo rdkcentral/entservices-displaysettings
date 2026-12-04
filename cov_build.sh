@@ -39,11 +39,9 @@ cmake -G Ninja -S "$GITHUB_WORKSPACE" -B build/entservices-displaysettings \
 -DCMAKE_DISABLE_FIND_PACKAGE_RBus=ON \
 -DCOMCAST_CONFIG=OFF \
 -DRDK_SERVICES_COVERITY=ON \
--DRDK_SERVICE_L2_TEST=ON \
--DRDK_SERVICES_L1_TEST=ON \
 -DPLUGIN_POWERMANAGER=ON \
 -DPLUGIN_DISPLAYSETTINGS=ON \
--DCMAKE_CXX_FLAGS="-DEXCEPTIONS_ENABLE=ON -fprofile-arcs -ftest-coverage \
+-DCMAKE_CXX_FLAGS="-DEXCEPTIONS_ENABLE=ON \
 -I ${GITHUB_WORKSPACE}/entservices-testframework/Tests/headers \
 -I ${GITHUB_WORKSPACE}/entservices-testframework/Tests/headers/audiocapturemgr \
 -I ${GITHUB_WORKSPACE}/entservices-testframework/Tests/headers/rdk/iarmbus \
