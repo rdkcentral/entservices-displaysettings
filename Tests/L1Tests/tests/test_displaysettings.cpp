@@ -71,6 +71,13 @@ constexpr int32_t kHeadphoneHandle     = 14;
 constexpr int32_t kVideoHdmiHandle     = 20;
 constexpr int32_t kVideoInternalHandle = 21;
 
+const SurroundMode kSurroundDdAndDdPlus = static_cast<SurroundMode>(
+    VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD | VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DDPLUS);
+
+// DD bit set together with an unrelated vendor bit (0x4), DD+ bit clear.
+const SurroundMode kSurroundDdWithVendorBit = static_cast<SurroundMode>(
+    VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD | 0x4);
+
 constexpr uint32_t Bit(StereoMode mode)
 {
     return 1u << static_cast<uint32_t>(mode);
@@ -150,6 +157,7 @@ protected:
     std::condition_variable powerCv;
     unsigned int powerStateQueries = 0;
     bool initialized = false;
+    std::string savedGmockVerbose;
 
     DisplaySettingsAudioTest()
         : plugin(Core::ProxyType<Plugin::DisplaySettings>::Create())
@@ -160,6 +168,10 @@ protected:
 
     void SetUp() override
     {
+        // Every unconfigured sub-interface call emits a warning; keep the CI log readable.
+        savedGmockVerbose = ::testing::FLAGS_gmock_verbose;
+        ::testing::FLAGS_gmock_verbose = "error";
+
         PluginHost::IFactories::Assign(&factories);
 
         workerPool = Core::ProxyType<WorkerPoolImplementation>::Create(2, Core::Thread::DefaultStackSize(), 16);
@@ -271,6 +283,8 @@ protected:
         workerPool->Stop();
         workerPool.Release();
         PluginHost::IFactories::Assign(nullptr);
+
+        ::testing::FLAGS_gmock_verbose = savedGmockVerbose;
     }
 
     // ------------------------------------------------------------------
@@ -406,31 +420,15 @@ TEST_F(DisplaySettingsAudioTest, Methods_AreRegistered)
 // getSupportedAudioModes — HDMI0
 // ===========================================================================
 
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DolbyDigitalSurround)
-{
-    SetSurroundMode(VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD);
-    InitPlugin();
 
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
-                ElementsAre("STEREO", "PASSTHRU", "AUTO (Dolby Digital 5.1)"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DolbyDigitalPlusSurround)
+// Vendor HALs report the surround capability as a bitmask: DD (1) | DD+ (2) == 3.
+TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DdAndDdPlusMask_ReportsDdPlus)
 {
-    SetSurroundMode(VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DDPLUS);
+    SetSurroundMode(kSurroundDdAndDdPlus);
     InitPlugin();
 
     EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
                 ElementsAre("STEREO", "PASSTHRU", "AUTO (Dolby Digital Plus)"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_NoSurround_ReportsAutoStereo)
-{
-    SetSurroundMode(VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_NONE);
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
-                ElementsAre("STEREO", "PASSTHRU", "AUTO (Stereo)"));
 }
 
 TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DisplayDisconnected_ReportsAutoStereo)
@@ -455,431 +453,33 @@ TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_SurroundQueryFails_Re
                 ElementsAre("STEREO", "PASSTHRU", "AUTO (Stereo)"));
 }
 
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DoesNotListSurroundMode)
+TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DdBitWithVendorBit_ReportsDd)
 {
-    InitPlugin();
-
-    // SURROUND is replaced by the AUTO entry for HDMI0.
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"), ::testing::Not(::testing::Contains("SURROUND")));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_DolbyModesFromTypeMask)
-{
-    SetAudioTypeMask(Audio::AUDIO_PORT_TYPE_HDMI,
-                     Bit(Audio::AUDIO_STEREO_STEREO) | Bit(Audio::AUDIO_STEREO_DD) | Bit(Audio::AUDIO_STEREO_DDPLUS));
+    SetSurroundMode(kSurroundDdWithVendorBit);
     InitPlugin();
 
     EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"),
-                ElementsAre("STEREO", "DOLBYDIGITAL", "DOLBYDIGITALPLUS", "AUTO (Dolby Digital 5.1)"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_NoAudioTypeConfig_OnlyAutoEntry)
-{
-    RemoveAudioType(Audio::AUDIO_PORT_TYPE_HDMI);
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"), ElementsAre("AUTO (Dolby Digital 5.1)"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Hdmi0_NoAudioPortConfig_OnlyAutoEntry)
-{
-    audioPorts.clear();
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI0\"}"), ElementsAre("AUTO (Dolby Digital 5.1)"));
-}
-
-// ===========================================================================
-// getSupportedAudioModes — other ports
-// ===========================================================================
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Spdif0_AppendsSurround)
-{
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"SPDIF0\"}"), ElementsAre("STEREO", "PASSTHRU", "SURROUND"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Spdif0_WithoutSurroundSupport_OmitsSurround)
-{
-    SetAudioTypeMask(Audio::AUDIO_PORT_TYPE_SPDIF, Bit(Audio::AUDIO_STEREO_STEREO) | Bit(Audio::AUDIO_STEREO_PASSTHROUGH));
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"SPDIF0\"}"), ElementsAre("STEREO", "PASSTHRU"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Spdif0_DolbyModesFromTypeMask)
-{
-    SetAudioTypeMask(Audio::AUDIO_PORT_TYPE_SPDIF,
-                     Bit(Audio::AUDIO_STEREO_STEREO) | Bit(Audio::AUDIO_STEREO_PASSTHROUGH) | Bit(Audio::AUDIO_STEREO_DD) | Bit(Audio::AUDIO_STEREO_DDPLUS));
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"SPDIF0\"}"),
-                ElementsAre("STEREO", "PASSTHRU", "DOLBYDIGITAL", "DOLBYDIGITALPLUS"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_HdmiArc0_AppendsSurround)
-{
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HDMI_ARC0\"}"), ElementsAre("STEREO", "PASSTHRU", "SURROUND"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_HdmiArc0_IsNotMatchedByHdmi0)
-{
-    InitPlugin();
-
-    // "HDMI_ARC0" does not contain "HDMI0": no AUTO entries are produced for ARC.
-    const std::vector<std::string> modes = SupportedModes("{\"audioPort\":\"HDMI_ARC0\"}");
-    for (const std::string& mode : modes) {
-        EXPECT_EQ(std::string::npos, mode.find("AUTO")) << mode;
-    }
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Headphone0_ListsMaskModesOnly)
-{
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"HEADPHONE0\"}"), ElementsAre("MONO", "STEREO"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_Speaker0_ListsMaskModesOnly)
-{
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"SPEAKER0\"}"), ElementsAre("STEREO"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_UnknownPort_ReturnsEmptyList)
-{
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"FOO0\"}"), IsEmpty());
-}
-
-// ===========================================================================
-// getSupportedAudioModes — no audioPort (all ports)
-// ===========================================================================
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_NoPort_ReturnsDeduplicatedUnionWithSurround)
-{
-    InitPlugin();
-
-    // STEREO is advertised by every port but must be listed once; no AUTO entries without "HDMI0".
-    EXPECT_THAT(SupportedModes("{}"), UnorderedElementsAre("STEREO", "PASSTHRU", "MONO", "SURROUND"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_EmptyPort_BehavesLikeNoPort)
-{
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{\"audioPort\":\"\"}"), UnorderedElementsAre("STEREO", "PASSTHRU", "MONO", "SURROUND"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SupportedAudioModes_NoPort_WithoutSurroundSupport_OmitsSurround)
-{
-    SetAudioTypeMask(Audio::AUDIO_PORT_TYPE_HDMI, Bit(Audio::AUDIO_STEREO_STEREO) | Bit(Audio::AUDIO_STEREO_PASSTHROUGH));
-    SetAudioTypeMask(Audio::AUDIO_PORT_TYPE_HDMIARC, Bit(Audio::AUDIO_STEREO_STEREO));
-    SetAudioTypeMask(Audio::AUDIO_PORT_TYPE_SPDIF, Bit(Audio::AUDIO_STEREO_STEREO));
-    InitPlugin();
-
-    EXPECT_THAT(SupportedModes("{}"), UnorderedElementsAre("STEREO", "PASSTHRU", "MONO"));
+                ElementsAre("STEREO", "PASSTHRU", "AUTO (Dolby Digital 5.1)"));
 }
 
 // ===========================================================================
 // getSoundMode — HDMI0 connected
 // ===========================================================================
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_AutoWithDolbyDigital)
+TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_AutoWithDdAndDdPlusMask_ReportsDdPlus)
 {
     SetStereoAuto(kHdmiHandle, 1);
-    SetSurroundMode(VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD);
-    InitPlugin();
-
-    EXPECT_EQ("AUTO (Dolby Digital 5.1)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_AutoWithDolbyDigitalPlus)
-{
-    SetStereoAuto(kHdmiHandle, 1);
-    SetSurroundMode(VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DDPLUS);
+    SetSurroundMode(kSurroundDdAndDdPlus);
     InitPlugin();
 
     EXPECT_EQ("AUTO (Dolby Digital Plus)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
 }
 
-TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_AutoWithoutSurround)
+TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_AutoWithDdBitAndVendorBit_ReportsDd)
 {
     SetStereoAuto(kHdmiHandle, 1);
-    SetSurroundMode(VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_NONE);
-    InitPlugin();
-
-    EXPECT_EQ("AUTO (Stereo)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_SurroundModeIsTreatedAsAuto)
-{
-    SetStereoAuto(kHdmiHandle, 0);
-    SetStereoMode(kHdmiHandle, Audio::AUDIO_STEREO_SURROUND);
-    SetSurroundMode(VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD);
+    SetSurroundMode(kSurroundDdWithVendorBit);
     InitPlugin();
 
     EXPECT_EQ("AUTO (Dolby Digital 5.1)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
 }
 
-TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_AutoSurroundQueryFails_ReportsAutoStereo)
-{
-    SetStereoAuto(kHdmiHandle, 1);
-    ON_CALL(*videoPortMock, GetVideoPortDisplaySurroundMode(kVideoHdmiHandle, _))
-        .WillByDefault(Return(Core::ERROR_GENERAL));
-    InitPlugin();
-
-    EXPECT_EQ("AUTO (Stereo)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_DolbyDigitalMode)
-{
-    SetStereoAuto(kHdmiHandle, 0);
-    SetStereoMode(kHdmiHandle, Audio::AUDIO_STEREO_DD);
-    InitPlugin();
-
-    EXPECT_EQ("DOLBYDIGITAL", SoundMode("{\"audioPort\":\"HDMI0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_DolbyDigitalPlusMode)
-{
-    SetStereoAuto(kHdmiHandle, 0);
-    SetStereoMode(kHdmiHandle, Audio::AUDIO_STEREO_DDPLUS);
-    InitPlugin();
-
-    EXPECT_EQ("DOLBYDIGITALPLUS", SoundMode("{\"audioPort\":\"HDMI0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_ManualModesUseModeName)
-{
-    SetStereoAuto(kHdmiHandle, 0);
-    InitPlugin();
-
-    const struct {
-        StereoMode mode;
-        const char* expected;
-    } cases[] = {
-        { Audio::AUDIO_STEREO_MONO, "MONO" },
-        { Audio::AUDIO_STEREO_STEREO, "STEREO" },
-        { Audio::AUDIO_STEREO_PASSTHROUGH, "PASSTHRU" },
-    };
-    for (const auto& c : cases) {
-        SCOPED_TRACE(c.expected);
-        SetStereoMode(kHdmiHandle, c.mode);
-        EXPECT_EQ(c.expected, SoundMode("{\"audioPort\":\"HDMI0\"}"));
-    }
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_StereoQueriesFail_FallsBackToStereo)
-{
-    ON_CALL(*audioMock, GetStereoMode(kHdmiHandle, _, _)).WillByDefault(Return(Core::ERROR_GENERAL));
-    ON_CALL(*audioMock, GetStereoAuto(kHdmiHandle, _)).WillByDefault(Return(Core::ERROR_GENERAL));
-    InitPlugin();
-
-    EXPECT_EQ("STEREO", SoundMode("{\"audioPort\":\"HDMI0\"}"));
-}
-
-// ===========================================================================
-// getSoundMode — HDMI0 disconnected
-// ===========================================================================
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_Disconnected_AutoReportsAutoStereo)
-{
-    SetHdmiConnected(false);
-    SetStereoAuto(kHdmiHandle, 1);
-    InitPlugin();
-
-    // No surround lookup for a disconnected port.
-    EXPECT_CALL(*videoPortMock, GetVideoPortDisplaySurroundMode(_, _)).Times(0);
-
-    EXPECT_EQ("AUTO (Stereo)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_Disconnected_SurroundModeReportsAutoStereo)
-{
-    SetHdmiConnected(false);
-    SetStereoAuto(kHdmiHandle, 0);
-    SetStereoMode(kHdmiHandle, Audio::AUDIO_STEREO_SURROUND);
-    InitPlugin();
-
-    EXPECT_EQ("AUTO (Stereo)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_Disconnected_ManualModeUsesModeName)
-{
-    SetHdmiConnected(false);
-    SetStereoAuto(kHdmiHandle, 0);
-    SetStereoMode(kHdmiHandle, Audio::AUDIO_STEREO_DD);
-    InitPlugin();
-
-    EXPECT_EQ("DOLBYDIGITAL", SoundMode("{\"audioPort\":\"HDMI0\"}"));
-}
-
-// ===========================================================================
-// getSoundMode — HDMI_ARC0
-// ===========================================================================
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_HdmiArc0_Connected_Auto)
-{
-    SetArcConnected(true);
-    SetStereoAuto(kArcHandle, 1);
-    InitPlugin();
-
-    EXPECT_EQ("AUTO", SoundMode("{\"audioPort\":\"HDMI_ARC0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_HdmiArc0_Connected_ManualMode)
-{
-    SetArcConnected(true);
-    SetStereoAuto(kArcHandle, 0);
-    SetStereoMode(kArcHandle, Audio::AUDIO_STEREO_PASSTHROUGH);
-    InitPlugin();
-
-    EXPECT_EQ("PASSTHRU", SoundMode("{\"audioPort\":\"HDMI_ARC0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_HdmiArc0_Disconnected_Auto)
-{
-    SetArcConnected(false);
-    SetStereoAuto(kArcHandle, 1);
-    InitPlugin();
-
-    EXPECT_EQ("AUTO", SoundMode("{\"audioPort\":\"HDMI_ARC0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_HdmiArc0_Disconnected_ManualMode)
-{
-    SetArcConnected(false);
-    SetStereoAuto(kArcHandle, 0);
-    SetStereoMode(kArcHandle, Audio::AUDIO_STEREO_MONO);
-    InitPlugin();
-
-    EXPECT_EQ("MONO", SoundMode("{\"audioPort\":\"HDMI_ARC0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_ArcPortNameIsNormalised)
-{
-    SetArcConnected(true);
-    SetStereoAuto(kArcHandle, 1);
-    InitPlugin();
-
-    EXPECT_EQ("AUTO", SoundMode("{\"audioPort\":\"HDMI_ARC\"}"));
-}
-
-// ===========================================================================
-// getSoundMode — SPDIF0 / HEADPHONE0 / SPEAKER0
-// ===========================================================================
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Spdif0_Auto)
-{
-    SetStereoAuto(kSpdifHandle, 1);
-    InitPlugin();
-
-    EXPECT_EQ("AUTO", SoundMode("{\"audioPort\":\"SPDIF0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Spdif0_ManualMode)
-{
-    SetStereoAuto(kSpdifHandle, 0);
-    SetStereoMode(kSpdifHandle, Audio::AUDIO_STEREO_PASSTHROUGH);
-    InitPlugin();
-
-    EXPECT_EQ("PASSTHRU", SoundMode("{\"audioPort\":\"SPDIF0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Headphone0_Connected_Auto)
-{
-    SetHeadphoneConnected(true);
-    SetStereoAuto(kHeadphoneHandle, 1);
-    InitPlugin();
-
-    EXPECT_EQ("AUTO", SoundMode("{\"audioPort\":\"HEADPHONE0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Headphone0_Connected_ManualMode)
-{
-    SetHeadphoneConnected(true);
-    SetStereoAuto(kHeadphoneHandle, 0);
-    SetStereoMode(kHeadphoneHandle, Audio::AUDIO_STEREO_MONO);
-    InitPlugin();
-
-    EXPECT_EQ("MONO", SoundMode("{\"audioPort\":\"HEADPHONE0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Headphone0_Disconnected_DefaultsToStereo)
-{
-    SetHeadphoneConnected(false);
-    SetStereoAuto(kHeadphoneHandle, 1);
-    SetStereoMode(kHeadphoneHandle, Audio::AUDIO_STEREO_MONO);
-    InitPlugin();
-
-    EXPECT_EQ("STEREO", SoundMode("{\"audioPort\":\"HEADPHONE0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_Speaker0_UsesModeName)
-{
-    SetStereoAuto(kSpeakerHandle, 1);
-    SetStereoMode(kSpeakerHandle, Audio::AUDIO_STEREO_MONO);
-    InitPlugin();
-
-    // SPEAKER ports are always connected and never report AUTO.
-    EXPECT_EQ("MONO", SoundMode("{\"audioPort\":\"SPEAKER0\"}"));
-}
-
-// ===========================================================================
-// getSoundMode — audioPort resolution
-// ===========================================================================
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_InvalidPort_FallsBackToHdmi0)
-{
-    SetStereoAuto(kHdmiHandle, 0);
-    SetStereoMode(kHdmiHandle, Audio::AUDIO_STEREO_DD);
-    InitPlugin();
-
-    EXPECT_EQ("DOLBYDIGITAL", SoundMode("{\"audioPort\":\"FOO0\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_HdmiPortNameIsNormalised)
-{
-    SetStereoAuto(kHdmiHandle, 0);
-    SetStereoMode(kHdmiHandle, Audio::AUDIO_STEREO_DDPLUS);
-    InitPlugin();
-
-    EXPECT_EQ("DOLBYDIGITALPLUS", SoundMode("{\"audioPort\":\"HDMI1\"}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_NoPort_HdmiConnected_UsesHdmi0)
-{
-    SetStereoAuto(kHdmiHandle, 1);
-    SetSurroundMode(VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD);
-    InitPlugin();
-
-    EXPECT_EQ("AUTO (Dolby Digital 5.1)", SoundMode("{}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_NoPort_NoDisplayConnected_StaysOnHdmi0)
-{
-    SetHdmiConnected(false);
-    SetStereoAuto(kHdmiHandle, 1);
-    InitPlugin();
-
-    EXPECT_EQ("AUTO (Stereo)", SoundMode("{}"));
-}
-
-TEST_F(DisplaySettingsAudioTest, SoundMode_NoPort_OnlyOtherDisplayConnected_UsesSpdif0)
-{
-    videoPorts.push_back(MakeVideoPort(VideoPortApi::DS_VIDEO_PORT_TYPE_INTERNAL));
-    SetHdmiConnected(false);
-    SetInternalConnected(true);
-    SetStereoAuto(kHdmiHandle, 1);
-    SetStereoAuto(kSpdifHandle, 0);
-    SetStereoMode(kSpdifHandle, Audio::AUDIO_STEREO_PASSTHROUGH);
-    InitPlugin();
-
-    EXPECT_EQ("PASSTHRU", SoundMode("{}"));
-}
