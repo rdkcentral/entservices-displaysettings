@@ -737,3 +737,200 @@ TEST_F(DisplaySettingsL2Test, CoversRegisteredDisplaySettingsEndpoints)
         EXPECT_NE(status, Core::ERROR_UNAVAILABLE) << endpoint;
     }
 }
+
+TEST_F(DisplaySettingsL2Test, RejectsOutOfRangeAudioParameters)
+{
+    const auto expectInvalid = [this](const char* method, const char* label, const char* value) {
+        JsonObject parameters;
+        JsonObject result;
+        parameters["audioPort"] = "HDMI0";
+        parameters[label] = value;
+
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        ASSERT_TRUE(result.HasLabel("success"));
+        EXPECT_FALSE(result["success"].Boolean());
+    };
+
+    expectInvalid("setVolumeLeveller", "level", "999");
+    expectInvalid("setDRCMode", "DRCMode", "999");
+    expectInvalid("setVolumeLevel", "volumeLevel", "-1");
+    expectInvalid("setFaderControl", "mixerBalance", "999");
+    expectInvalid("setBassEnhancer", "bassBoost", "invalid");
+    expectInvalid("setSurroundVirtualizer", "boost", "invalid");
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesExplicitDisplayAndAudioPortQueries)
+{
+    JsonObject video;
+    video["videoDisplay"] = "HDMI0";
+    video["videoPort"] = "HDMI0";
+    video["codec"] = "H264";
+
+    for (const char* method : {
+             "getCurrentResolution",
+             "getCurrentOutputSettings",
+             "getTvHDRSupport",
+             "getSettopHDRSupport",
+             "getVideoFormat",
+             "getVideoCodecInfo",
+             "getDisplayAspectRatio"}) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, video, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+    }
+
+    JsonObject audio;
+    audio["audioPort"] = "HDMI0";
+    for (const char* method : {
+             "getSoundMode",
+             "getVolumeLeveller",
+             "getBassEnhancer",
+             "getMuted",
+             "getVolumeLevel",
+             "getDRCMode",
+             "getSurroundVirtualizer",
+             "getMISteering",
+             "getAssociatedAudioMixing",
+             "getFaderControl",
+             "getPrimaryLanguage",
+             "getSecondaryLanguage",
+             "getAudioDelay",
+             "getAudioEncoding"}) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, audio, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+    }
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetters)
+{
+    const auto invoke = [this](const char* method, const JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+    };
+
+    JsonObject volumeLeveller;
+    volumeLeveller["audioPort"] = "HDMI0";
+    volumeLeveller["level"] = "5";
+    invoke("setVolumeLeveller", volumeLeveller);
+
+    JsonObject bassEnhancer;
+    bassEnhancer["audioPort"] = "HDMI0";
+    bassEnhancer["bassBoost"] = "5";
+    invoke("setBassEnhancer", bassEnhancer);
+
+    JsonObject surroundDecoder;
+    surroundDecoder["audioPort"] = "HDMI0";
+    surroundDecoder["surroundDecoderEnable"] = "true";
+    invoke("enableSurroundDecoder", surroundDecoder);
+
+    JsonObject surroundVirtualizer;
+    surroundVirtualizer["audioPort"] = "HDMI0";
+    surroundVirtualizer["boost"] = "10";
+    invoke("setSurroundVirtualizer", surroundVirtualizer);
+
+    JsonObject miSteering;
+    miSteering["audioPort"] = "HDMI0";
+    miSteering["MISteeringEnable"] = "true";
+    invoke("setMISteering", miSteering);
+
+    JsonObject gain;
+    gain["audioPort"] = "HDMI0";
+    gain["gain"] = "0";
+    invoke("setGain", gain);
+
+    JsonObject muted;
+    muted["audioPort"] = "HDMI0";
+    muted["muted"] = "false";
+    invoke("setMuted", muted);
+
+    JsonObject volume;
+    volume["audioPort"] = "HDMI0";
+    volume["volumeLevel"] = "50";
+    invoke("setVolumeLevel", volume);
+
+    JsonObject drc;
+    drc["audioPort"] = "HDMI0";
+    drc["DRCMode"] = "0";
+    invoke("setDRCMode", drc);
+
+    JsonObject compression;
+    compression["audioPort"] = "HDMI0";
+    compression["compresionLevel"] = "5";
+    invoke("setMS12AudioCompression", compression);
+
+    JsonObject dolbyVolume;
+    dolbyVolume["audioPort"] = "HDMI0";
+    dolbyVolume["dolbyVolumeMode"] = "false";
+    invoke("setDolbyVolumeMode", dolbyVolume);
+
+    JsonObject dialog;
+    dialog["audioPort"] = "HDMI0";
+    dialog["enhancerlevel"] = "5";
+    invoke("setDialogEnhancement", dialog);
+
+    JsonObject intelligentEqualizer;
+    intelligentEqualizer["audioPort"] = "HDMI0";
+    intelligentEqualizer["intelligentEqualizerMode"] = "off";
+    invoke("setIntelligentEqualizerMode", intelligentEqualizer);
+
+    JsonObject graphicEqualizer;
+    graphicEqualizer["audioPort"] = "HDMI0";
+    graphicEqualizer["graphicEqualizerMode"] = "off";
+    invoke("setGraphicEqualizerMode", graphicEqualizer);
+
+    JsonObject profile;
+    profile["audioPort"] = "HDMI0";
+    profile["ms12AudioProfile"] = "movie";
+    invoke("setMS12AudioProfile", profile);
+
+    JsonObject mixing;
+    mixing["audioPort"] = "HDMI0";
+    mixing["mixing"] = "false";
+    invoke("setAssociatedAudioMixing", mixing);
+
+    JsonObject fader;
+    fader["audioPort"] = "HDMI0";
+    fader["mixerBalance"] = "0";
+    invoke("setFaderControl", fader);
+
+    JsonObject primaryLanguage;
+    primaryLanguage["audioPort"] = "HDMI0";
+    primaryLanguage["lang"] = "eng";
+    invoke("setPrimaryLanguage", primaryLanguage);
+
+    JsonObject secondaryLanguage;
+    secondaryLanguage["audioPort"] = "HDMI0";
+    secondaryLanguage["lang"] = "spa";
+    invoke("setSecondaryLanguage", secondaryLanguage);
+
+    JsonObject audioDelay;
+    audioDelay["audioPort"] = "HDMI0";
+    audioDelay["audioDelay"] = "0";
+    invoke("setAudioDelay", audioDelay);
+
+    JsonObject audioEncoding;
+    audioEncoding["audioPort"] = "HDMI0";
+    audioEncoding["encoding"] = "PCM";
+    invoke("setAudioEncoding", audioEncoding);
+
+    JsonObject forceHdr;
+    forceHdr["videoPort"] = "HDMI0";
+    forceHdr["hdr_mode"] = "auto";
+    invoke("setForceHDRMode", forceHdr);
+
+    JsonObject colorDepth;
+    colorDepth["videoDisplay"] = "HDMI0";
+    colorDepth["colorDepth"] = "8";
+    invoke("setPreferredColorDepth", colorDepth);
+}
