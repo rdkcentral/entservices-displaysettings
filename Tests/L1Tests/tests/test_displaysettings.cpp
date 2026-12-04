@@ -271,6 +271,8 @@ protected:
 
     void TearDown() override
     {
+        workerPool->Stop();
+
         if (initialized) {
             plugin->Deinitialize(&service);
             initialized = false;
@@ -280,7 +282,6 @@ protected:
         PowerManagerMock::Delete();
 
         Core::IWorkerPool::Assign(nullptr);
-        workerPool->Stop();
         workerPool.Release();
         PluginHost::IFactories::Assign(nullptr);
 
