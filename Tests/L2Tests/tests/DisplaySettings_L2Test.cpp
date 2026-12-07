@@ -26,6 +26,7 @@ using namespace WPEFramework;
 
 namespace {
 constexpr const char* kDisplaySettingsCallsign = "org.rdk.DisplaySettings.1";
+constexpr const char* kDisplaySettingsV2Callsign = "org.rdk.DisplaySettings.2";
 }
 
 class DisplaySettingsL2Test : public L2TestMocks {
@@ -933,6 +934,89 @@ TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetters)
     colorDepth["videoDisplay"] = "HDMI0";
     colorDepth["colorDepth"] = "8";
     invoke("setPreferredColorDepth", colorDepth);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesDisplaySettingsVersion2AudioHandlers)
+{
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsV2Callsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    JsonObject volumeLevellerOff;
+    volumeLevellerOff["audioPort"] = "HDMI0";
+    volumeLevellerOff["mode"] = "0";
+    volumeLevellerOff["level"] = "0";
+    invoke("setVolumeLeveller", volumeLevellerOff);
+
+    JsonObject volumeLevellerOn;
+    volumeLevellerOn["audioPort"] = "HDMI0";
+    volumeLevellerOn["mode"] = "1";
+    volumeLevellerOn["level"] = "5";
+    invoke("setVolumeLeveller", volumeLevellerOn);
+
+    JsonObject volumeLevellerAuto;
+    volumeLevellerAuto["audioPort"] = "HDMI0";
+    volumeLevellerAuto["mode"] = "2";
+    volumeLevellerAuto["level"] = "0";
+    invoke("setVolumeLeveller", volumeLevellerAuto);
+
+    JsonObject getVolumeLeveller;
+    getVolumeLeveller["audioPort"] = "HDMI0";
+    invoke("getVolumeLeveller", getVolumeLeveller);
+
+    JsonObject surroundVirtualizer;
+    surroundVirtualizer["audioPort"] = "HDMI0";
+    surroundVirtualizer["mode"] = "1";
+    surroundVirtualizer["boost"] = "10";
+    invoke("setSurroundVirtualizer", surroundVirtualizer);
+
+    JsonObject getSurroundVirtualizer;
+    getSurroundVirtualizer["audioPort"] = "HDMI0";
+    invoke("getSurroundVirtualizer", getSurroundVirtualizer);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesAdditionalValidDisplaySettingsPaths)
+{
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    JsonObject resolution;
+    resolution["videoDisplay"] = "HDMI0";
+    resolution["resolution"] = "1920x1080p60";
+    resolution["persist"] = false;
+    resolution["ignoreEdid"] = true;
+    invoke("setCurrentResolution", resolution);
+
+    JsonObject enableAudio;
+    enableAudio["audioPort"] = "HDMI0";
+    enableAudio["enable"] = false;
+    invoke("setEnableAudioPort", enableAudio);
+    enableAudio["enable"] = true;
+    invoke("setEnableAudioPort", enableAudio);
+
+    JsonObject enableArc;
+    enableArc["audioPort"] = "HDMI_ARC0";
+    enableArc["enable"] = false;
+    invoke("setEnableAudioPort", enableArc);
+
+    JsonObject codec;
+    codec["codec"] = "HEVC";
+    invoke("getVideoCodecInfo", codec);
+    codec["codec"] = "MPEG4-Part10";
+    invoke("getVideoCodecInfo", codec);
+    codec["codec"] = "MPEG2";
+    invoke("getVideoCodecInfo", codec);
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesSoundModeBranches)
