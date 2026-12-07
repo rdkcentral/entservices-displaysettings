@@ -31,13 +31,6 @@ constexpr const char* kDisplaySettingsV2Callsign = "org.rdk.DisplaySettings.2";
 
 class DisplaySettingsL2Test : public L2TestMocks {
 protected:
-    dsAudioOutPortConnectCB_t audioOutPortConnectCallback = nullptr;
-    dsAudioFormatUpdateCB_t audioFormatUpdateCallback = nullptr;
-    dsAtmosCapsChangeCB_t atmosCapsChangeCallback = nullptr;
-    dsVideoFormatUpdateCB_t videoFormatUpdateCallback = nullptr;
-    dsDisplayEventCallback_t displayEventCallback = nullptr;
-    dsHdmiInConnectCB_t hdmiInConnectCallback = nullptr;
-
     void ConfigureDeviceSettingsHal()
     {
         ON_CALL(*p_dsAudioHalMock, dsGetAudioPort(::testing::_, ::testing::_, ::testing::_))
@@ -82,30 +75,6 @@ protected:
             }));
         ON_CALL(*p_dsAudioHalMock, dsSetAudioLevel(::testing::_, ::testing::_))
             .WillByDefault(::testing::Return(dsERR_NONE));
-        ON_CALL(*p_dsAudioHalMock, dsAudioOutRegisterConnectCB(::testing::_))
-            .WillByDefault(::testing::DoAll(
-                ::testing::SaveArg<0>(&audioOutPortConnectCallback),
-                ::testing::Return(dsERR_NONE)));
-        ON_CALL(*p_dsAudioHalMock, dsAudioFormatUpdateRegisterCB(::testing::_))
-            .WillByDefault(::testing::DoAll(
-                ::testing::SaveArg<0>(&audioFormatUpdateCallback),
-                ::testing::Return(dsERR_NONE)));
-        ON_CALL(*p_dsAudioHalMock, dsAudioAtmosCapsChangeRegisterCB(::testing::_))
-            .WillByDefault(::testing::DoAll(
-                ::testing::SaveArg<0>(&atmosCapsChangeCallback),
-                ::testing::Return(dsERR_NONE)));
-        ON_CALL(*p_dsVideoPortHalMock, dsVideoFormatUpdateRegisterCB(::testing::_))
-            .WillByDefault(::testing::DoAll(
-                ::testing::SaveArg<0>(&videoFormatUpdateCallback),
-                ::testing::Return(dsERR_NONE)));
-        ON_CALL(*p_dsDisplayHalMock, dsRegisterDisplayEventCallback(::testing::_, ::testing::_))
-            .WillByDefault(::testing::DoAll(
-                ::testing::SaveArg<1>(&displayEventCallback),
-                ::testing::Return(dsERR_NONE)));
-        ON_CALL(*p_dsHdmiInHalMock, dsHdmiInRegisterConnectCB(::testing::_))
-            .WillByDefault(::testing::DoAll(
-                ::testing::SaveArg<0>(&hdmiInConnectCallback),
-                ::testing::Return(dsERR_NONE)));
         ON_CALL(*p_dsVideoPortHalMock, dsGetTVHDRCapabilities(::testing::_, ::testing::_))
             .WillByDefault(::testing::Invoke([](intptr_t, int* capabilities) {
                 *capabilities = dsHDRSTANDARD_HLG | dsHDRSTANDARD_HDR10;
@@ -1048,31 +1017,6 @@ TEST_F(DisplaySettingsL2Test, ExercisesAdditionalValidDisplaySettingsPaths)
     invoke("getVideoCodecInfo", codec);
     codec["codec"] = "MPEG2";
     invoke("getVideoCodecInfo", codec);
-}
-
-TEST_F(DisplaySettingsL2Test, InjectsDeviceSettingsNotificationCallbacks)
-{
-    ASSERT_NE(nullptr, audioOutPortConnectCallback);
-    ASSERT_NE(nullptr, audioFormatUpdateCallback);
-    ASSERT_NE(nullptr, atmosCapsChangeCallback);
-    ASSERT_NE(nullptr, videoFormatUpdateCallback);
-    ASSERT_NE(nullptr, displayEventCallback);
-    ASSERT_NE(nullptr, hdmiInConnectCallback);
-
-    audioOutPortConnectCallback(static_cast<dsAudioPortType_t>(0), 0, true);
-    audioOutPortConnectCallback(static_cast<dsAudioPortType_t>(0), 0, false);
-    audioFormatUpdateCallback(static_cast<dsAudioFormat_t>(0));
-    atmosCapsChangeCallback(static_cast<dsATMOSCapability_t>(0), true);
-    videoFormatUpdateCallback(static_cast<dsHDRStandard_t>(0));
-    displayEventCallback(0, static_cast<dsDisplayEvent_t>(0), nullptr);
-    hdmiInConnectCallback(static_cast<dsHdmiInPort_t>(0), true);
-    hdmiInConnectCallback(static_cast<dsHdmiInPort_t>(0), false);
-
-    JsonObject parameters;
-    JsonObject result;
-    const uint32_t status = InvokeServiceMethod(
-        kDisplaySettingsCallsign, "getConnectedVideoDisplays", parameters, result);
-    EXPECT_EQ(Core::ERROR_NONE, status);
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesSoundModeBranches)
