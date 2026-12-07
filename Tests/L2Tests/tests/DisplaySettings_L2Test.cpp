@@ -934,3 +934,127 @@ TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetters)
     colorDepth["colorDepth"] = "8";
     invoke("setPreferredColorDepth", colorDepth);
 }
+
+TEST_F(DisplaySettingsL2Test, ExercisesSoundModeBranches)
+{
+    const auto invokeSoundMode = [this](const char* audioPort, const char* soundMode, bool persist) {
+        JsonObject parameters;
+        JsonObject result;
+        parameters["audioPort"] = audioPort;
+        parameters["soundMode"] = soundMode;
+        parameters["persist"] = persist;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, "setSoundMode", parameters, result);
+        SCOPED_TRACE(soundMode);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    invokeSoundMode("HDMI0", "mono", true);
+    invokeSoundMode("HDMI0", "stereo", false);
+    invokeSoundMode("HDMI0", "surround", true);
+    invokeSoundMode("HDMI0", "passthru", true);
+    invokeSoundMode("HDMI0", "dolbydigital", true);
+    invokeSoundMode("HDMI0", "dolbydigitalplus", true);
+    invokeSoundMode("HDMI0", "dolby digital 5.1", true);
+    invokeSoundMode("", "auto", true);
+    invokeSoundMode("SPDIF0", "stereo", true);
+    invokeSoundMode("HEADPHONE0", "stereo", true);
+    invokeSoundMode("HDMI_ARC0", "stereo", true);
+    invokeSoundMode("invalid", "stereo", true);
+    invokeSoundMode("HDMI0", "unsupported", true);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesAudioDuckingModesAndValidation)
+{
+    auto invoke = [this](JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, "setAudioDucking", parameters, result);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    JsonObject mute;
+    mute["audioPort"] = "HDMI0";
+    mute["mode"] = "mute";
+    mute["mute"] = false;
+    invoke(mute);
+
+    JsonObject attenuateAbsolute;
+    attenuateAbsolute["audioPort"] = "HDMI0";
+    attenuateAbsolute["mode"] = "attenuate";
+    attenuateAbsolute["enable"] = true;
+    attenuateAbsolute["relative"] = false;
+    attenuateAbsolute["volume"] = 0.25;
+    invoke(attenuateAbsolute);
+
+    JsonObject rawStart;
+    rawStart["audioPort"] = "HDMI0";
+    rawStart["mode"] = "raw";
+    rawStart["action"] = "start";
+    rawStart["duckingType"] = "absolute";
+    rawStart["level"] = 25;
+    invoke(rawStart);
+
+    JsonObject rawStop;
+    rawStop["audioPort"] = "HDMI0";
+    rawStop["mode"] = "raw";
+    rawStop["action"] = "stop";
+    rawStop["duckingType"] = "relative";
+    rawStop["level"] = 75;
+    invoke(rawStop);
+
+    JsonObject invalidVolume;
+    invalidVolume["audioPort"] = "HDMI0";
+    invalidVolume["mode"] = "attenuate";
+    invalidVolume["enable"] = true;
+    invalidVolume["relative"] = true;
+    invalidVolume["volume"] = 2.0;
+    invoke(invalidVolume);
+
+    JsonObject invalidRawLevel;
+    invalidRawLevel["audioPort"] = "HDMI0";
+    invalidRawLevel["mode"] = "raw";
+    invalidRawLevel["action"] = "start";
+    invalidRawLevel["duckingType"] = "absolute";
+    invalidRawLevel["level"] = -1;
+    invoke(invalidRawLevel);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesColorDepthAndProfileBranches)
+{
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    for (const char* depth : {"8 Bit", "10 Bit", "12 Bit", "Auto", "unsupported"}) {
+        JsonObject parameters;
+        parameters["videoDisplay"] = "HDMI0";
+        parameters["colorDepth"] = depth;
+        parameters["persist"] = false;
+        invoke("setPreferredColorDepth", parameters);
+    }
+
+    for (const char* operation : {"ADD", "REMOVE", "remove"}) {
+        JsonObject parameters;
+        parameters["audioPort"] = "HDMI0";
+        parameters["operation"] = operation;
+        parameters["profileName"] = "movie";
+        parameters["ms12SettingsName"] = "dialogue";
+        parameters["ms12SettingsValue"] = "1";
+        invoke("setMS12ProfileSettingsOverride", parameters);
+    }
+
+    for (const char* mode : {"HDR10", "HDR10PLUS", "DV", "HLG", "TechnicolorPrime", "unsupported"}) {
+        JsonObject parameters;
+        parameters["videoPort"] = "HDMI0";
+        parameters["hdr_mode"] = mode;
+        invoke("setForceHDRMode", parameters);
+    }
+}
