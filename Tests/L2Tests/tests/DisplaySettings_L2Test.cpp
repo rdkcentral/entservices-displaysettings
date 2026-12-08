@@ -31,6 +31,11 @@ constexpr const char* kDisplaySettingsV2Callsign = "org.rdk.DisplaySettings.2";
 
 class DisplaySettingsL2Test : public L2TestMocks {
 protected:
+    dsVideoFormatUpdateCB_t m_videoFormatUpdateCB = nullptr;
+    dsAudioOutPortConnectCB_t m_audioOutConnectCB = nullptr;
+    dsAudioFormatUpdateCB_t m_audioFormatUpdateCB = nullptr;
+    dsAtmosCapsChangeCB_t m_atmosCapabilityCB = nullptr;
+
     void ConfigureDeviceSettingsHal()
     {
         ON_CALL(*p_dsAudioHalMock, dsGetAudioPort(::testing::_, ::testing::_, ::testing::_))
@@ -92,6 +97,30 @@ protected:
                 info->entries[0].level = 42;
                 return dsERR_NONE;
             }));
+        ON_CALL(*p_dsVideoPortHalMock, dsVideoFormatUpdateRegisterCB(::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](dsVideoFormatUpdateCB_t callback) {
+                    m_videoFormatUpdateCB = callback;
+                    return dsERR_NONE;
+                }));
+        ON_CALL(*p_dsAudioHalMock, dsAudioOutRegisterConnectCB(::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](dsAudioOutPortConnectCB_t callback) {
+                    m_audioOutConnectCB = callback;
+                    return dsERR_NONE;
+                }));
+        ON_CALL(*p_dsAudioHalMock, dsAudioFormatUpdateRegisterCB(::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](dsAudioFormatUpdateCB_t callback) {
+                    m_audioFormatUpdateCB = callback;
+                    return dsERR_NONE;
+                }));
+        ON_CALL(*p_dsAudioHalMock, dsAudioAtmosCapsChangeRegisterCB(::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](dsAtmosCapsChangeCB_t callback) {
+                    m_atmosCapabilityCB = callback;
+                    return dsERR_NONE;
+                }));
     }
 
     void ConfigurePowerManagerHal()
@@ -1228,4 +1257,30 @@ TEST_F(DisplaySettingsL2Test, ExercisesExplicitCapabilityAndPortQueries)
     JsonObject emptyAudioPort;
     emptyAudioPort["audioPort"] = "";
     invoke("getSupportedAudioModes", emptyAudioPort);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesVideoFormatUpdateEvent)
+{
+    ASSERT_NE(m_videoFormatUpdateCB, nullptr);
+    m_videoFormatUpdateCB(static_cast<dsHDRStandard_t>(0));
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesAudioOutputHotPlugEvent)
+{
+    ASSERT_NE(m_audioOutConnectCB, nullptr);
+    m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI, 0, true);
+    m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI, 0, false);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesAudioFormatUpdateEvent)
+{
+    ASSERT_NE(m_audioFormatUpdateCB, nullptr);
+    m_audioFormatUpdateCB(dsAUDIO_FORMAT_PCM);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesAtmosCapabilityEvent)
+{
+    ASSERT_NE(m_atmosCapabilityCB, nullptr);
+    m_atmosCapabilityCB(dsAUDIO_ATMOS_ATMOSMETADATA, true);
+    m_atmosCapabilityCB(dsAUDIO_ATMOS_NOTSUPPORTED, false);
 }
