@@ -638,6 +638,50 @@ TEST_F(DisplaySettingsL2Test, RejectsInvalidZoomSetting)
     EXPECT_FALSE(result["success"].Boolean());
 }
 
+TEST_F(DisplaySettingsL2Test, ExercisesInvalidPortAndMissingParameterBranches)
+{
+    const auto expectFailure = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        ASSERT_TRUE(result.HasLabel("success"));
+        EXPECT_FALSE(result["success"].Boolean());
+    };
+
+    JsonObject invalidVideoPort;
+    invalidVideoPort["videoDisplay"] = "UNKNOWN0";
+    expectFailure("getCurrentResolution", invalidVideoPort);
+    expectFailure("getCurrentOutputSettings", invalidVideoPort);
+    expectFailure("getActiveInput", invalidVideoPort);
+
+    JsonObject invalidResolution;
+    invalidResolution["videoDisplay"] = "UNKNOWN0";
+    invalidResolution["resolution"] = "1080p";
+    expectFailure("setCurrentResolution", invalidResolution);
+
+    JsonObject invalidAudioPort;
+    invalidAudioPort["audioPort"] = "UNKNOWN0";
+    expectFailure("getAudioEncoding", invalidAudioPort);
+    expectFailure("getVolumeLeveller", invalidAudioPort);
+
+    JsonObject emptyAudioPort;
+    emptyAudioPort["audioPort"] = "";
+    expectFailure("getAudioEncoding", emptyAudioPort);
+
+    JsonObject missingVideoDisplay;
+    missingVideoDisplay["enable"] = true;
+    expectFailure("setEnableVideoPort", missingVideoDisplay);
+
+    JsonObject missingResolution;
+    missingResolution["videoDisplay"] = "HDMI0";
+    expectFailure("setCurrentResolution", missingResolution);
+
+    JsonObject missingAudioEncoding;
+    expectFailure("setAudioEncoding", missingAudioEncoding);
+}
+
 TEST_F(DisplaySettingsL2Test, CoversRegisteredDisplaySettingsEndpoints)
 {
     const std::vector<const char*> endpoints = {
