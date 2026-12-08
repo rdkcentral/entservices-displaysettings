@@ -59,8 +59,9 @@ public:
     bool TryParseIntInRange(const std::string& value, int& result, int minVal, int maxVal) {
         if (value.empty()) return false;
         try {
-            int val = std::stoi(value);
-            if (val >= minVal && val <= maxVal) {
+            std::size_t parsedLength = 0;
+            int val = std::stoi(value, &parsedLength);
+            if (parsedLength == value.length() && val >= minVal && val <= maxVal) {
                 result = val;
                 return true;
             }
