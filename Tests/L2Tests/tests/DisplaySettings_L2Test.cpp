@@ -1019,6 +1019,58 @@ TEST_F(DisplaySettingsL2Test, ExercisesAdditionalValidDisplaySettingsPaths)
     invoke("getVideoCodecInfo", codec);
 }
 
+TEST_F(DisplaySettingsL2Test, ExercisesZoomResolutionAndEdidBranches)
+{
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    for (const char* zoom : {
+             "NONE", "FULL", "LB_16_9", "LB_14_9", "CCO",
+             "PAN_SCAN", "PLATFORM", "16_9_ZOOM", "PILLARBOX_4_3", "WIDE_4_3"
+         }) {
+        JsonObject parameters;
+        parameters["zoomSetting"] = zoom;
+        invoke("setZoomSetting", parameters);
+    }
+
+    for (const char* resolution : {
+             "480p", "576p", "720p", "768p", "1080p", "2160p", "4096x2160"
+         }) {
+        JsonObject parameters;
+        parameters["videoDisplay"] = "HDMI0";
+        parameters["resolution"] = resolution;
+        parameters["persist"] = false;
+        parameters["ignoreEdid"] = false;
+        invoke("setCurrentResolution", parameters);
+    }
+
+    JsonObject readEdid;
+    invoke("readEDID", readEdid);
+
+    JsonObject readHostEdid;
+    invoke("readHostEDID", readHostEdid);
+
+    JsonObject activeInput;
+    activeInput["videoDisplay"] = "HDMI0";
+    invoke("getActiveInput", activeInput);
+
+    JsonObject scart;
+    scart["scartParameter"] = "aspectRatio";
+    scart["scartParameterData"] = "16:9";
+    JsonObject scartResult;
+    const uint32_t scartStatus = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setScartParameter", scart, scartResult);
+    EXPECT_EQ(Core::ERROR_NONE, scartStatus);
+    ASSERT_TRUE(scartResult.HasLabel("success"));
+    EXPECT_FALSE(scartResult["success"].Boolean());
+}
+
 TEST_F(DisplaySettingsL2Test, ExercisesSoundModeBranches)
 {
     const auto invokeSoundMode = [this](const char* audioPort, const char* soundMode, bool persist) {
