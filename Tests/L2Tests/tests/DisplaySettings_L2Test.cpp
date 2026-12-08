@@ -28,19 +28,11 @@ namespace {
 constexpr const char* kDisplaySettingsCallsign = "org.rdk.DisplaySettings.1";
 constexpr const char* kDisplaySettingsV2Callsign = "org.rdk.DisplaySettings.2";
 
-template <typename Callback>
-struct CallbackTraits;
-
-template <typename Return, typename Argument>
-struct CallbackTraits<Return (*)(Argument)> {
-    using argument_type = Argument;
-};
-
-template <typename Callback>
-void InvokeSingleArgumentCallback(Callback callback, uint32_t value)
+template <typename Return, typename FirstArgument, typename SecondArgument, typename ThirdArgument>
+void InvokeDisplayEventCallback(
+    Return (*callback)(FirstArgument, SecondArgument, ThirdArgument), uint32_t event)
 {
-    using Argument = typename CallbackTraits<Callback>::argument_type;
-    callback(static_cast<Argument>(value));
+    callback(static_cast<FirstArgument>(0), static_cast<SecondArgument>(event), nullptr);
 }
 }
 
@@ -1319,8 +1311,8 @@ TEST_F(DisplaySettingsL2Test, ExercisesAtmosCapabilityEvent)
 TEST_F(DisplaySettingsL2Test, ExercisesDisplayHotPlugEvent)
 {
     ASSERT_NE(m_displayEventCB, nullptr);
-    InvokeSingleArgumentCallback(m_displayEventCB, 0);
-    InvokeSingleArgumentCallback(m_displayEventCB, 1);
+    InvokeDisplayEventCallback(m_displayEventCB, 0);
+    InvokeDisplayEventCallback(m_displayEventCB, 1);
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesHdmiInputHotPlugEvent)
