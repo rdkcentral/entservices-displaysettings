@@ -27,6 +27,21 @@ using namespace WPEFramework;
 namespace {
 constexpr const char* kDisplaySettingsCallsign = "org.rdk.DisplaySettings.1";
 constexpr const char* kDisplaySettingsV2Callsign = "org.rdk.DisplaySettings.2";
+
+template <typename Callback>
+struct CallbackTraits;
+
+template <typename Return, typename Argument>
+struct CallbackTraits<Return (*)(Argument)> {
+    using argument_type = Argument;
+};
+
+template <typename Callback>
+void InvokeSingleArgumentCallback(Callback callback, uint32_t value)
+{
+    using Argument = typename CallbackTraits<Callback>::argument_type;
+    callback(static_cast<Argument>(value));
+}
 }
 
 class DisplaySettingsL2Test : public L2TestMocks {
@@ -35,6 +50,8 @@ protected:
     dsAudioOutPortConnectCB_t m_audioOutConnectCB = nullptr;
     dsAudioFormatUpdateCB_t m_audioFormatUpdateCB = nullptr;
     dsAtmosCapsChangeCB_t m_atmosCapabilityCB = nullptr;
+    dsDisplayEventCallback_t m_displayEventCB = nullptr;
+    dsHdmiInConnectCB_t m_hdmiInConnectCB = nullptr;
 
     void ConfigureDeviceSettingsHal()
     {
@@ -119,6 +136,18 @@ protected:
             .WillByDefault(::testing::Invoke(
                 [&](dsAtmosCapsChangeCB_t callback) {
                     m_atmosCapabilityCB = callback;
+                    return dsERR_NONE;
+                }));
+        ON_CALL(*p_dsDisplayHalMock, dsRegisterDisplayEventCallback(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](intptr_t, dsDisplayEventCallback_t callback) {
+                    m_displayEventCB = callback;
+                    return dsERR_NONE;
+                }));
+        ON_CALL(*p_dsHdmiInHalMock, dsHdmiInRegisterConnectCB(::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](dsHdmiInConnectCB_t callback) {
+                    m_hdmiInConnectCB = callback;
                     return dsERR_NONE;
                 }));
     }
@@ -1270,6 +1299,8 @@ TEST_F(DisplaySettingsL2Test, ExercisesAudioOutputHotPlugEvent)
     ASSERT_NE(m_audioOutConnectCB, nullptr);
     m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI, 0, true);
     m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI, 0, false);
+    m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI_ARC, 0, true);
+    m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI_ARC, 0, false);
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesAudioFormatUpdateEvent)
@@ -1283,4 +1314,18 @@ TEST_F(DisplaySettingsL2Test, ExercisesAtmosCapabilityEvent)
     ASSERT_NE(m_atmosCapabilityCB, nullptr);
     m_atmosCapabilityCB(dsAUDIO_ATMOS_ATMOSMETADATA, true);
     m_atmosCapabilityCB(dsAUDIO_ATMOS_NOTSUPPORTED, false);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesDisplayHotPlugEvent)
+{
+    ASSERT_NE(m_displayEventCB, nullptr);
+    InvokeSingleArgumentCallback(m_displayEventCB, 0);
+    InvokeSingleArgumentCallback(m_displayEventCB, 1);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesHdmiInputHotPlugEvent)
+{
+    ASSERT_NE(m_hdmiInConnectCB, nullptr);
+    m_hdmiInConnectCB(static_cast<dsHdmiInPort_t>(0), true);
+    m_hdmiInConnectCB(static_cast<dsHdmiInPort_t>(0), false);
 }
