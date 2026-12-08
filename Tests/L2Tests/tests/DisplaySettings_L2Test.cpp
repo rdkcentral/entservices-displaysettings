@@ -1194,3 +1194,38 @@ TEST_F(DisplaySettingsL2Test, ExercisesColorDepthAndProfileBranches)
         invoke("setForceHDRMode", parameters);
     }
 }
+
+TEST_F(DisplaySettingsL2Test, ExercisesExplicitCapabilityAndPortQueries)
+{
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    for (const char* port : {"HDMI0", "SPDIF0", "HDMI_ARC0"}) {
+        JsonObject audioPort;
+        audioPort["audioPort"] = port;
+        invoke("getSupportedAudioModes", audioPort);
+        invoke("getSettopAudioCapabilities", audioPort);
+        invoke("getSettopMS12Capabilities", audioPort);
+        invoke("getAudioFormat", audioPort);
+    }
+
+    for (const char* display : {"HDMI0", "Internal0"}) {
+        JsonObject videoDisplay;
+        videoDisplay["videoDisplay"] = display;
+        invoke("getSupportedResolutions", videoDisplay);
+        invoke("getSupportedTvResolutions", videoDisplay);
+        invoke("getSupportedSettopResolutions", videoDisplay);
+        invoke("getActiveInput", videoDisplay);
+        invoke("getTVHDRCapabilities", videoDisplay);
+    }
+
+    JsonObject emptyAudioPort;
+    emptyAudioPort["audioPort"] = "";
+    invoke("getSupportedAudioModes", emptyAudioPort);
+}
