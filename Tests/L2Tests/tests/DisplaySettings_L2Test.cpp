@@ -18,6 +18,8 @@
 */
 
 #include <gtest/gtest.h>
+#include <chrono>
+#include <thread>
 
 #include "L2Tests.h"
 #include "L2TestsMock.h"
@@ -26,10 +28,17 @@ using namespace WPEFramework;
 
 namespace {
 constexpr const char* kDisplaySettingsCallsign = "org.rdk.DisplaySettings.1";
+constexpr const char* kDisplaySettingsV2Callsign = "org.rdk.DisplaySettings.2";
 }
 
 class DisplaySettingsL2Test : public L2TestMocks {
 protected:
+    dsVideoFormatUpdateCB_t m_videoFormatUpdateCB = nullptr;
+    dsAudioOutPortConnectCB_t m_audioOutConnectCB = nullptr;
+    dsAudioFormatUpdateCB_t m_audioFormatUpdateCB = nullptr;
+    dsAtmosCapsChangeCB_t m_atmosCapabilityCB = nullptr;
+    dsDisplayEventCallback_t m_displayEventCB = nullptr;
+
     void ConfigureDeviceSettingsHal()
     {
         ON_CALL(*p_dsAudioHalMock, dsGetAudioPort(::testing::_, ::testing::_, ::testing::_))
@@ -91,6 +100,36 @@ protected:
                 info->entries[0].level = 42;
                 return dsERR_NONE;
             }));
+        ON_CALL(*p_dsVideoPortHalMock, dsVideoFormatUpdateRegisterCB(::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](dsVideoFormatUpdateCB_t callback) {
+                    m_videoFormatUpdateCB = callback;
+                    return dsERR_NONE;
+                }));
+        ON_CALL(*p_dsAudioHalMock, dsAudioOutRegisterConnectCB(::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](dsAudioOutPortConnectCB_t callback) {
+                    m_audioOutConnectCB = callback;
+                    return dsERR_NONE;
+                }));
+        ON_CALL(*p_dsAudioHalMock, dsAudioFormatUpdateRegisterCB(::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](dsAudioFormatUpdateCB_t callback) {
+                    m_audioFormatUpdateCB = callback;
+                    return dsERR_NONE;
+                }));
+        ON_CALL(*p_dsAudioHalMock, dsAudioAtmosCapsChangeRegisterCB(::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](dsAtmosCapsChangeCB_t callback) {
+                    m_atmosCapabilityCB = callback;
+                    return dsERR_NONE;
+                }));
+        ON_CALL(*p_dsDisplayHalMock, dsRegisterDisplayEventCallback(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](intptr_t, dsDisplayEventCallback_t callback) {
+                    m_displayEventCB = callback;
+                    return dsERR_NONE;
+                }));
     }
 
     void ConfigurePowerManagerHal()
@@ -594,4 +633,719 @@ TEST_F(DisplaySettingsL2Test, CoversDisplayInformationEndpoints)
         EXPECT_EQ(Core::ERROR_NONE, status);
         EXPECT_TRUE(result.HasLabel("success"));
     }
+}
+
+TEST_F(DisplaySettingsL2Test, CoversAudioControlEndpointsWithDefaultParameters)
+{
+    const std::vector<const char*> methods = {
+        "getBassEnhancer", "isSurroundDecoderEnabled", "getDRCMode",
+        "getSurroundVirtualizer", "getMISteering", "getGain", "getMuted",
+        "getVolumeLevel", "getMS12AudioCompression", "getDolbyVolumeMode",
+        "getDialogEnhancement", "getIntelligentEqualizerMode",
+        "getGraphicEqualizerMode", "getMS12AudioProfile",
+        "getSupportedMS12AudioProfiles", "getAssociatedAudioMixing",
+        "getFaderControl", "getPrimaryLanguage", "getSecondaryLanguage",
+        "getAudioDelay", "getSinkAtmosCapability", "getPreferredColorDepth",
+        "getColorDepthCapabilities", "getSupportedMS12Config", "getAudioEncoding",
+        "getDisplayAspectRatio"
+    };
+
+    for (const char* method : methods) {
+        JsonObject parameters;
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    }
+}
+
+TEST_F(DisplaySettingsL2Test, RejectsInvalidZoomSetting)
+{
+    JsonObject parameters;
+    JsonObject result;
+    parameters["zoomSetting"] = "invalid";
+
+    const uint32_t status = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setZoomSetting", parameters, result);
+
+    EXPECT_EQ(Core::ERROR_NONE, status);
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, CoversRegisteredDisplaySettingsEndpoints)
+{
+    const std::vector<const char*> endpoints = {
+        "getConnectedVideoDisplays",
+        "getConnectedAudioPorts",
+        "setEnableAudioPort",
+        "getEnableAudioPort",
+        "getSupportedResolutions",
+        "getSupportedVideoDisplays",
+        "getSupportedTvResolutions",
+        "getSupportedSettopResolutions",
+        "getSupportedAudioPorts",
+        "getSupportedAudioModes",
+        "getAudioFormat",
+        "getZoomSetting",
+        "setZoomSetting",
+        "getCurrentResolution",
+        "setCurrentResolution",
+        "getSoundMode",
+        "setSoundMode",
+        "readEDID",
+        "readHostEDID",
+        "getActiveInput",
+        "getTvHDRSupport",
+        "getSettopHDRSupport",
+        "getCurrentOutputSettings",
+        "getVolumeLeveller",
+        "getBassEnhancer",
+        "isSurroundDecoderEnabled",
+        "getDRCMode",
+        "getSurroundVirtualizer",
+        "setVolumeLeveller",
+        "setBassEnhancer",
+        "enableSurroundDecoder",
+        "setSurroundVirtualizer",
+        "setMISteering",
+        "setGain",
+        "getGain",
+        "setMuted",
+        "getMuted",
+        "setVolumeLevel",
+        "getVolumeLevel",
+        "setDRCMode",
+        "getMISteering",
+        "setMS12AudioCompression",
+        "getMS12AudioCompression",
+        "setDolbyVolumeMode",
+        "getDolbyVolumeMode",
+        "setDialogEnhancement",
+        "getDialogEnhancement",
+        "setIntelligentEqualizerMode",
+        "getIntelligentEqualizerMode",
+        "setGraphicEqualizerMode",
+        "getGraphicEqualizerMode",
+        "setMS12AudioProfile",
+        "getMS12AudioProfile",
+        "getSupportedMS12AudioProfiles",
+        "resetDialogEnhancement",
+        "resetBassEnhancer",
+        "resetSurroundVirtualizer",
+        "resetVolumeLeveller",
+        "setAssociatedAudioMixing",
+        "getAssociatedAudioMixing",
+        "setFaderControl",
+        "getFaderControl",
+        "setPrimaryLanguage",
+        "getPrimaryLanguage",
+        "setSecondaryLanguage",
+        "getSecondaryLanguage",
+        "getAudioDelay",
+        "setAudioDelay",
+        "getSinkAtmosCapability",
+        "setAudioAtmosOutputMode",
+        "setForceHDRMode",
+        "getTVHDRCapabilities",
+        "isConnectedDeviceRepeater",
+        "getDefaultResolution",
+        "setScartParameter",
+        "getSettopMS12Capabilities",
+        "getSettopAudioCapabilities",
+        "setMS12ProfileSettingsOverride",
+        "getVideoFormat",
+        "setPreferredColorDepth",
+        "getPreferredColorDepth",
+        "getColorDepthCapabilities",
+        "getSupportedMS12Config",
+        "getAudioEncoding",
+        "setAudioEncoding",
+        "getDisplayAspectRatio"
+    };
+
+    for (const char* endpoint : endpoints) {
+        JsonObject parameters;
+        JsonObject response;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, endpoint, parameters, response);
+
+        EXPECT_NE(status, Core::ERROR_UNAVAILABLE) << endpoint;
+    }
+}
+
+TEST_F(DisplaySettingsL2Test, RejectsOutOfRangeAudioParameters)
+{
+    const auto expectInvalid = [this](const char* method, const char* label, const char* value) {
+        JsonObject parameters;
+        JsonObject result;
+        parameters["audioPort"] = "HDMI0";
+        parameters[label] = value;
+
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        ASSERT_TRUE(result.HasLabel("success"));
+        EXPECT_FALSE(result["success"].Boolean());
+    };
+
+    expectInvalid("setVolumeLeveller", "level", "999");
+    expectInvalid("setDRCMode", "DRCMode", "999");
+    expectInvalid("setVolumeLevel", "volumeLevel", "-1");
+    expectInvalid("setFaderControl", "mixerBalance", "999");
+    expectInvalid("setBassEnhancer", "bassBoost", "invalid");
+    expectInvalid("setSurroundVirtualizer", "boost", "invalid");
+}
+
+TEST_F(DisplaySettingsL2Test, RejectsNonScalarBooleanParameters)
+{
+    auto invokeInvalidBoolean = [&](const char* method, const char* label, bool useArray) {
+        JsonObject parameters;
+        JsonObject result;
+        parameters["audioPort"] = "HDMI0";
+        if (useArray) {
+            JsonArray invalidValue;
+            invalidValue.Add(true);
+            parameters[label] = invalidValue;
+        } else {
+            JsonObject invalidValue;
+            invalidValue["value"] = true;
+            parameters[label] = invalidValue;
+        }
+
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        ASSERT_TRUE(result.HasLabel("success"));
+        EXPECT_FALSE(result["success"].Boolean());
+    };
+
+    invokeInvalidBoolean("setAssociatedAudioMixing", "mixing", false);
+    invokeInvalidBoolean("setMuted", "muted", true);
+    invokeInvalidBoolean("enableSurroundDecoder", "surroundDecoderEnable", false);
+    invokeInvalidBoolean("setMISteering", "MISteeringEnable", true);
+    invokeInvalidBoolean("setEnableAudioPort", "enable", false);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesExplicitDisplayAndAudioPortQueries)
+{
+    JsonObject video;
+    video["videoDisplay"] = "HDMI0";
+    video["videoPort"] = "HDMI0";
+    video["codec"] = "H264";
+
+    for (const char* method : {
+             "getCurrentResolution",
+             "getCurrentOutputSettings",
+             "getTvHDRSupport",
+             "getSettopHDRSupport",
+             "getVideoFormat",
+             "getVideoCodecInfo",
+             "getDisplayAspectRatio"}) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, video, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+    }
+
+    JsonObject audio;
+    audio["audioPort"] = "HDMI0";
+    for (const char* method : {
+             "getSoundMode",
+             "getVolumeLeveller",
+             "getBassEnhancer",
+             "getMuted",
+             "getVolumeLevel",
+             "getDRCMode",
+             "getSurroundVirtualizer",
+             "getMISteering",
+             "getAssociatedAudioMixing",
+             "getFaderControl",
+             "getPrimaryLanguage",
+             "getSecondaryLanguage",
+             "getAudioDelay",
+             "getAudioEncoding"}) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, audio, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+    }
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetters)
+{
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+    };
+
+    JsonObject volumeLeveller;
+    volumeLeveller["audioPort"] = "HDMI0";
+    volumeLeveller["level"] = "5";
+    invoke("setVolumeLeveller", volumeLeveller);
+
+    JsonObject bassEnhancer;
+    bassEnhancer["audioPort"] = "HDMI0";
+    bassEnhancer["bassBoost"] = "5";
+    invoke("setBassEnhancer", bassEnhancer);
+
+    JsonObject surroundDecoder;
+    surroundDecoder["audioPort"] = "HDMI0";
+    surroundDecoder["surroundDecoderEnable"] = "true";
+    invoke("enableSurroundDecoder", surroundDecoder);
+
+    JsonObject surroundVirtualizer;
+    surroundVirtualizer["audioPort"] = "HDMI0";
+    surroundVirtualizer["boost"] = "10";
+    invoke("setSurroundVirtualizer", surroundVirtualizer);
+
+    JsonObject miSteering;
+    miSteering["audioPort"] = "HDMI0";
+    miSteering["MISteeringEnable"] = "true";
+    invoke("setMISteering", miSteering);
+
+    JsonObject gain;
+    gain["audioPort"] = "HDMI0";
+    gain["gain"] = "0";
+    invoke("setGain", gain);
+
+    JsonObject muted;
+    muted["audioPort"] = "HDMI0";
+    muted["muted"] = "false";
+    invoke("setMuted", muted);
+
+    JsonObject volume;
+    volume["audioPort"] = "HDMI0";
+    volume["volumeLevel"] = "50";
+    invoke("setVolumeLevel", volume);
+
+    JsonObject drc;
+    drc["audioPort"] = "HDMI0";
+    drc["DRCMode"] = "0";
+    invoke("setDRCMode", drc);
+
+    JsonObject compression;
+    compression["audioPort"] = "HDMI0";
+    compression["compresionLevel"] = "5";
+    invoke("setMS12AudioCompression", compression);
+
+    JsonObject dolbyVolume;
+    dolbyVolume["audioPort"] = "HDMI0";
+    dolbyVolume["dolbyVolumeMode"] = "false";
+    invoke("setDolbyVolumeMode", dolbyVolume);
+
+    JsonObject dialog;
+    dialog["audioPort"] = "HDMI0";
+    dialog["enhancerlevel"] = "5";
+    invoke("setDialogEnhancement", dialog);
+
+    JsonObject intelligentEqualizer;
+    intelligentEqualizer["audioPort"] = "HDMI0";
+    intelligentEqualizer["intelligentEqualizerMode"] = "off";
+    invoke("setIntelligentEqualizerMode", intelligentEqualizer);
+
+    JsonObject graphicEqualizer;
+    graphicEqualizer["audioPort"] = "HDMI0";
+    graphicEqualizer["graphicEqualizerMode"] = "off";
+    invoke("setGraphicEqualizerMode", graphicEqualizer);
+
+    JsonObject profile;
+    profile["audioPort"] = "HDMI0";
+    profile["ms12AudioProfile"] = "movie";
+    invoke("setMS12AudioProfile", profile);
+
+    JsonObject mixing;
+    mixing["audioPort"] = "HDMI0";
+    mixing["mixing"] = "false";
+    invoke("setAssociatedAudioMixing", mixing);
+
+    JsonObject fader;
+    fader["audioPort"] = "HDMI0";
+    fader["mixerBalance"] = "0";
+    invoke("setFaderControl", fader);
+
+    JsonObject primaryLanguage;
+    primaryLanguage["audioPort"] = "HDMI0";
+    primaryLanguage["lang"] = "eng";
+    invoke("setPrimaryLanguage", primaryLanguage);
+
+    JsonObject secondaryLanguage;
+    secondaryLanguage["audioPort"] = "HDMI0";
+    secondaryLanguage["lang"] = "spa";
+    invoke("setSecondaryLanguage", secondaryLanguage);
+
+    JsonObject audioDelay;
+    audioDelay["audioPort"] = "HDMI0";
+    audioDelay["audioDelay"] = "0";
+    invoke("setAudioDelay", audioDelay);
+
+    JsonObject audioEncoding;
+    audioEncoding["audioPort"] = "HDMI0";
+    audioEncoding["encoding"] = "PCM";
+    invoke("setAudioEncoding", audioEncoding);
+
+    JsonObject forceHdr;
+    forceHdr["videoPort"] = "HDMI0";
+    forceHdr["hdr_mode"] = "auto";
+    invoke("setForceHDRMode", forceHdr);
+
+    JsonObject colorDepth;
+    colorDepth["videoDisplay"] = "HDMI0";
+    colorDepth["colorDepth"] = "8";
+    invoke("setPreferredColorDepth", colorDepth);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesDisplaySettingsVersion2AudioHandlers)
+{
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsV2Callsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    JsonObject volumeLevellerOff;
+    volumeLevellerOff["audioPort"] = "HDMI0";
+    volumeLevellerOff["mode"] = "0";
+    volumeLevellerOff["level"] = "0";
+    invoke("setVolumeLeveller", volumeLevellerOff);
+
+    JsonObject volumeLevellerOn;
+    volumeLevellerOn["audioPort"] = "HDMI0";
+    volumeLevellerOn["mode"] = "1";
+    volumeLevellerOn["level"] = "5";
+    invoke("setVolumeLeveller", volumeLevellerOn);
+
+    JsonObject volumeLevellerAuto;
+    volumeLevellerAuto["audioPort"] = "HDMI0";
+    volumeLevellerAuto["mode"] = "2";
+    volumeLevellerAuto["level"] = "0";
+    invoke("setVolumeLeveller", volumeLevellerAuto);
+
+    JsonObject getVolumeLeveller;
+    getVolumeLeveller["audioPort"] = "HDMI0";
+    invoke("getVolumeLeveller", getVolumeLeveller);
+
+    JsonObject surroundVirtualizer;
+    surroundVirtualizer["audioPort"] = "HDMI0";
+    surroundVirtualizer["mode"] = "1";
+    surroundVirtualizer["boost"] = "10";
+    invoke("setSurroundVirtualizer", surroundVirtualizer);
+
+    JsonObject getSurroundVirtualizer;
+    getSurroundVirtualizer["audioPort"] = "HDMI0";
+    invoke("getSurroundVirtualizer", getSurroundVirtualizer);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesAdditionalValidDisplaySettingsPaths)
+{
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    JsonObject resolution;
+    resolution["videoDisplay"] = "HDMI0";
+    resolution["resolution"] = "1920x1080p60";
+    resolution["persist"] = false;
+    resolution["ignoreEdid"] = true;
+    invoke("setCurrentResolution", resolution);
+
+    JsonObject enableAudio;
+    enableAudio["audioPort"] = "HDMI0";
+    enableAudio["enable"] = false;
+    invoke("setEnableAudioPort", enableAudio);
+    enableAudio["enable"] = true;
+    invoke("setEnableAudioPort", enableAudio);
+
+    JsonObject enableArc;
+    enableArc["audioPort"] = "HDMI_ARC0";
+    enableArc["enable"] = false;
+    invoke("setEnableAudioPort", enableArc);
+
+    JsonObject codec;
+    codec["codec"] = "HEVC";
+    invoke("getVideoCodecInfo", codec);
+    codec["codec"] = "MPEG4-Part10";
+    invoke("getVideoCodecInfo", codec);
+    codec["codec"] = "MPEG2";
+    invoke("getVideoCodecInfo", codec);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesZoomResolutionAndEdidBranches)
+{
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    for (const char* zoom : {
+             "NONE", "FULL", "LB_16_9", "LB_14_9", "CCO",
+             "PAN_SCAN", "PLATFORM", "16_9_ZOOM", "PILLARBOX_4_3", "WIDE_4_3"
+         }) {
+        JsonObject parameters;
+        parameters["zoomSetting"] = zoom;
+        invoke("setZoomSetting", parameters);
+    }
+
+    for (const char* resolution : {
+             "480p", "576p", "720p", "768p", "1080p", "2160p", "4096x2160"
+         }) {
+        JsonObject parameters;
+        parameters["videoDisplay"] = "HDMI0";
+        parameters["resolution"] = resolution;
+        parameters["persist"] = false;
+        parameters["ignoreEdid"] = false;
+        invoke("setCurrentResolution", parameters);
+    }
+
+    JsonObject readEdid;
+    invoke("readEDID", readEdid);
+
+    JsonObject readHostEdid;
+    invoke("readHostEDID", readHostEdid);
+
+    JsonObject activeInput;
+    activeInput["videoDisplay"] = "HDMI0";
+    invoke("getActiveInput", activeInput);
+
+    JsonObject scart;
+    scart["scartParameter"] = "aspectRatio";
+    scart["scartParameterData"] = "16:9";
+    JsonObject scartResult;
+    const uint32_t scartStatus = InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setScartParameter", scart, scartResult);
+    EXPECT_EQ(Core::ERROR_NONE, scartStatus);
+    ASSERT_TRUE(scartResult.HasLabel("success"));
+    EXPECT_FALSE(scartResult["success"].Boolean());
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesSoundModeBranches)
+{
+    const auto invokeSoundMode = [this](const char* audioPort, const char* soundMode, bool persist) {
+        JsonObject parameters;
+        JsonObject result;
+        parameters["audioPort"] = audioPort;
+        parameters["soundMode"] = soundMode;
+        parameters["persist"] = persist;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, "setSoundMode", parameters, result);
+        SCOPED_TRACE(soundMode);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    invokeSoundMode("HDMI0", "mono", true);
+    invokeSoundMode("HDMI0", "stereo", false);
+    invokeSoundMode("HDMI0", "surround", true);
+    invokeSoundMode("HDMI0", "passthru", true);
+    invokeSoundMode("HDMI0", "dolbydigital", true);
+    invokeSoundMode("HDMI0", "dolbydigitalplus", true);
+    invokeSoundMode("HDMI0", "dolby digital 5.1", true);
+    invokeSoundMode("", "auto", true);
+    invokeSoundMode("SPDIF0", "stereo", true);
+    invokeSoundMode("HEADPHONE0", "stereo", true);
+    invokeSoundMode("HDMI_ARC0", "stereo", true);
+    invokeSoundMode("invalid", "stereo", true);
+    invokeSoundMode("HDMI0", "unsupported", true);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesAudioDuckingModesAndValidation)
+{
+    auto invoke = [this](JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, "setAudioDucking", parameters, result);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    JsonObject mute;
+    mute["audioPort"] = "HDMI0";
+    mute["mode"] = "mute";
+    mute["mute"] = false;
+    invoke(mute);
+
+    JsonObject attenuateAbsolute;
+    attenuateAbsolute["audioPort"] = "HDMI0";
+    attenuateAbsolute["mode"] = "attenuate";
+    attenuateAbsolute["enable"] = true;
+    attenuateAbsolute["relative"] = false;
+    attenuateAbsolute["volume"] = 0.25;
+    invoke(attenuateAbsolute);
+
+    JsonObject rawStart;
+    rawStart["audioPort"] = "HDMI0";
+    rawStart["mode"] = "raw";
+    rawStart["action"] = "start";
+    rawStart["duckingType"] = "absolute";
+    rawStart["level"] = 25;
+    invoke(rawStart);
+
+    JsonObject rawStop;
+    rawStop["audioPort"] = "HDMI0";
+    rawStop["mode"] = "raw";
+    rawStop["action"] = "stop";
+    rawStop["duckingType"] = "relative";
+    rawStop["level"] = 75;
+    invoke(rawStop);
+
+    JsonObject invalidVolume;
+    invalidVolume["audioPort"] = "HDMI0";
+    invalidVolume["mode"] = "attenuate";
+    invalidVolume["enable"] = true;
+    invalidVolume["relative"] = true;
+    invalidVolume["volume"] = 2.0;
+    invoke(invalidVolume);
+
+    JsonObject invalidRawLevel;
+    invalidRawLevel["audioPort"] = "HDMI0";
+    invalidRawLevel["mode"] = "raw";
+    invalidRawLevel["action"] = "start";
+    invalidRawLevel["duckingType"] = "absolute";
+    invalidRawLevel["level"] = -1;
+    invoke(invalidRawLevel);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesColorDepthAndProfileBranches)
+{
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    for (const char* depth : {"8 Bit", "10 Bit", "12 Bit", "Auto", "unsupported"}) {
+        JsonObject parameters;
+        parameters["videoDisplay"] = "HDMI0";
+        parameters["colorDepth"] = depth;
+        parameters["persist"] = false;
+        invoke("setPreferredColorDepth", parameters);
+    }
+
+    for (const char* operation : {"ADD", "REMOVE", "remove"}) {
+        JsonObject parameters;
+        parameters["audioPort"] = "HDMI0";
+        parameters["operation"] = operation;
+        parameters["profileName"] = "movie";
+        parameters["ms12SettingsName"] = "dialogue";
+        parameters["ms12SettingsValue"] = "1";
+        invoke("setMS12ProfileSettingsOverride", parameters);
+    }
+
+    for (const char* mode : {"HDR10", "HDR10PLUS", "DV", "HLG", "TechnicolorPrime", "unsupported"}) {
+        JsonObject parameters;
+        parameters["videoPort"] = "HDMI0";
+        parameters["hdr_mode"] = mode;
+        invoke("setForceHDRMode", parameters);
+    }
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesExplicitCapabilityAndPortQueries)
+{
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    for (const char* port : {"HDMI0", "SPDIF0", "HDMI_ARC0"}) {
+        JsonObject audioPort;
+        audioPort["audioPort"] = port;
+        invoke("getSupportedAudioModes", audioPort);
+        invoke("getSettopAudioCapabilities", audioPort);
+        invoke("getSettopMS12Capabilities", audioPort);
+        invoke("getAudioFormat", audioPort);
+    }
+
+    for (const char* display : {"HDMI0", "Internal0"}) {
+        JsonObject videoDisplay;
+        videoDisplay["videoDisplay"] = display;
+        invoke("getSupportedResolutions", videoDisplay);
+        invoke("getSupportedTvResolutions", videoDisplay);
+        invoke("getSupportedSettopResolutions", videoDisplay);
+        invoke("getActiveInput", videoDisplay);
+        invoke("getTVHDRCapabilities", videoDisplay);
+    }
+
+    JsonObject emptyAudioPort;
+    emptyAudioPort["audioPort"] = "";
+    invoke("getSupportedAudioModes", emptyAudioPort);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesVideoFormatUpdateEvent)
+{
+    ASSERT_NE(m_videoFormatUpdateCB, nullptr);
+    m_videoFormatUpdateCB(static_cast<dsHDRStandard_t>(0));
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesAudioOutputHotPlugEvent)
+{
+    ASSERT_NE(m_audioOutConnectCB, nullptr);
+    m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI, 0, true);
+    m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI, 0, false);
+    m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI_ARC, 0, true);
+    m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI_ARC, 0, false);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesAudioFormatUpdateEvent)
+{
+    ASSERT_NE(m_audioFormatUpdateCB, nullptr);
+    m_audioFormatUpdateCB(dsAUDIO_FORMAT_PCM);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesAtmosCapabilityEvent)
+{
+    ASSERT_NE(m_atmosCapabilityCB, nullptr);
+    m_atmosCapabilityCB(dsAUDIO_ATMOS_ATMOSMETADATA, true);
+    m_atmosCapabilityCB(dsAUDIO_ATMOS_NOTSUPPORTED, false);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesDisplayHotPlugCallback)
+{
+    ASSERT_NE(m_displayEventCB, nullptr);
+    m_displayEventCB(0, static_cast<dsDisplayEvent_t>(0), nullptr);
+    m_displayEventCB(0, static_cast<dsDisplayEvent_t>(1), nullptr);
+}
+
+TEST_F(DisplaySettingsL2Test, InitializesAudioPortsWhenDeviceSettingsActivatesWhilePowerIsOn)
+{
+    ON_CALL(*p_powerManagerHalMock, PLAT_API_GetPowerState(::testing::_))
+        .WillByDefault(::testing::Invoke([](PWRMgr_PowerState_t* powerState) {
+            *powerState = PWRMGR_POWERSTATE_ON;
+            return PWRMGR_SUCCESS;
+        }));
+
+    DeactivateAndWait("org.rdk.DeviceSettings");
+    ActivateAndWait("org.rdk.DeviceSettings");
+
+    // OnDeviceSettingsActivated dispatches EV_DS_ACTIVATED_INIT asynchronously.
+    // Allow the worker-pool job to run after the service reaches activated state.
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
 }

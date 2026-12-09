@@ -13,6 +13,7 @@ on:
 
 env:
   BUILD_TYPE: Debug
+  ENT_SERVICES_HELPERS_COMMIT_SHA: "eb63de8376cfce51c4b5a9f93452b2b3a239bf41"
   THUNDER_TOOLS_COMMIT_SHA: "d5dd83c7c19c49c7f25c558c126500bd2d64f7a4"
   THUNDER_COMMIT_SHA: "2c0fcc5529e7da734be558ca6efa05d934dcce31"
   INTERFACES_REF: "4.3.8"
@@ -102,7 +103,7 @@ jobs:
         with:
           repository: rdkcentral/entservices-displaysettings
           path: entservices-displaysettings
-          ref: develop
+          ref: topic/RDKEMW-27137
 
       - name: Checkout entservices-powermanager
         uses: actions/checkout@v3
@@ -306,7 +307,7 @@ jobs:
         with:
           repository: rdkcentral/entservices-helpers
           path: entservices-helpers
-          ref: develop
+          ref: ${{ env.ENT_SERVICES_HELPERS_COMMIT_SHA }}
 
       - name: Build entservices-helpers
         run: >
