@@ -1270,6 +1270,8 @@ TEST_F(DisplaySettingsL2Test, ExercisesAudioOutputHotPlugEvent)
     ASSERT_NE(m_audioOutConnectCB, nullptr);
     m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI, 0, true);
     m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI, 0, false);
+    m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI_ARC, 0, true);
+    m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI_ARC, 0, false);
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesAudioFormatUpdateEvent)
