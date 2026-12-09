@@ -138,7 +138,7 @@ jobs:
         with:
           repository: rdkcentral/entservices-displaysettings
           path: entservices-displaysettings
-          ref: develop
+          ref: topic/RDKEMW-27137_final
 
       - name: Checkout googletest
         uses: actions/checkout@v3
@@ -644,7 +644,7 @@ jobs:
         run: |
           cp "$GITHUB_WORKSPACE/entservices-testframework/Tests/L1Tests/.lcovrc_l1" ~/.lcovrc
           if lcov -c -o coverage.info -d build/entservices-displaysettings && grep -q '^TN:' coverage.info; then
-            lcov -r coverage.info \
+            if lcov -r coverage.info \
               '/usr/include/*' \
               '*/build/entservices-displaysettings/_deps/*' \
               '*/install/usr/include/*' \
@@ -652,8 +652,11 @@ jobs:
               '*/Tests/mocks/*' \
               '*/Tests/L1Tests/tests/*' \
               '*/Thunder/*' \
-              -o filtered_coverage.info
-            genhtml -o coverage -t "entservices-displaysettings coverage" filtered_coverage.info
+              -o filtered_coverage.info && grep -q '^SF:' filtered_coverage.info; then
+              genhtml -o coverage -t "entservices-displaysettings coverage" filtered_coverage.info
+            else
+              echo "Filtered L1 coverage contains no production source records; skipping genhtml."
+            fi
           else
             echo "No DisplaySettings L1 coverage records were generated; continuing with test artifacts."
           fi

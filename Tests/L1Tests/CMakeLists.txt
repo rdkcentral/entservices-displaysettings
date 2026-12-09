@@ -100,11 +100,17 @@ macro(add_plugin_test plugin_name test_files)
     add_plugin_test_ex(${plugin_opt} "${test_files}" "../../${plugin_name}" "${NAMESPACE}${plugin_name}")
 endmacro()
 
+set(DISPLAYSETTINGS_INC
+    ${CMAKE_SOURCE_DIR}/plugin
+    ${CMAKE_SOURCE_DIR}/../entservices-helpers/helpers
+)
+set(DISPLAYSETTINGS_LIBS
+    ${NAMESPACE}DisplaySettings
+)
 add_plugin_test_ex(PLUGIN_DISPLAYSETTINGS
-                   "tests/test_displaysettings.cpp"
-                   "${CMAKE_CURRENT_SOURCE_DIR}/../../plugin"
-                   "${NAMESPACE}DisplaySettings")
-
+    tests/DisplaySettings_L1Test.cpp
+    "${DISPLAYSETTINGS_INC}"
+    "${DISPLAYSETTINGS_LIBS}")
 
 if(TEST_SRC)
 add_library(${MODULE_NAME} SHARED ${TEST_SRC})
