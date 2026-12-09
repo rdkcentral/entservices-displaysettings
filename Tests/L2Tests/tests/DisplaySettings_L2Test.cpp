@@ -18,6 +18,8 @@
 */
 
 #include <gtest/gtest.h>
+#include <chrono>
+#include <thread>
 
 #include "L2Tests.h"
 #include "L2TestsMock.h"
@@ -1330,4 +1332,20 @@ TEST_F(DisplaySettingsL2Test, ExercisesDisplayHotPlugCallback)
     ASSERT_NE(m_displayEventCB, nullptr);
     m_displayEventCB(0, static_cast<dsDisplayEvent_t>(0), nullptr);
     m_displayEventCB(0, static_cast<dsDisplayEvent_t>(1), nullptr);
+}
+
+TEST_F(DisplaySettingsL2Test, InitializesAudioPortsWhenDeviceSettingsActivatesWhilePowerIsOn)
+{
+    ON_CALL(*p_powerManagerHalMock, PLAT_API_GetPowerState(::testing::_))
+        .WillByDefault(::testing::Invoke([](PWRMgr_PowerState_t* powerState) {
+            *powerState = PWRMGR_POWERSTATE_ON;
+            return PWRMGR_SUCCESS;
+        }));
+
+    DeactivateAndWait("org.rdk.DeviceSettings");
+    ActivateAndWait("org.rdk.DeviceSettings");
+
+    // OnDeviceSettingsActivated dispatches EV_DS_ACTIVATED_INIT asynchronously.
+    // Allow the worker-pool job to run after the service reaches activated state.
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
 }
