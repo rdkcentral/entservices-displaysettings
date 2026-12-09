@@ -825,6 +825,9 @@ TEST_F(DisplaySettingsL2Test, RejectsNonScalarBooleanParameters)
 
     invokeInvalidBoolean("setAssociatedAudioMixing", "mixing", false);
     invokeInvalidBoolean("setMuted", "muted", true);
+    invokeInvalidBoolean("enableSurroundDecoder", "surroundDecoderEnable", false);
+    invokeInvalidBoolean("setMISteering", "MISteeringEnable", true);
+    invokeInvalidBoolean("setEnableAudioPort", "enable", false);
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesExplicitDisplayAndAudioPortQueries)
