@@ -799,6 +799,34 @@ TEST_F(DisplaySettingsL2Test, RejectsOutOfRangeAudioParameters)
     expectInvalid("setSurroundVirtualizer", "boost", "invalid");
 }
 
+TEST_F(DisplaySettingsL2Test, RejectsNonScalarBooleanParameters)
+{
+    auto invokeInvalidBoolean = [&](const char* method, const char* label, bool useArray) {
+        JsonObject parameters;
+        JsonObject result;
+        parameters["audioPort"] = "HDMI0";
+        if (useArray) {
+            JsonArray invalidValue;
+            invalidValue.Add(true);
+            parameters[label] = invalidValue;
+        } else {
+            JsonObject invalidValue;
+            invalidValue["value"] = true;
+            parameters[label] = invalidValue;
+        }
+
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        ASSERT_TRUE(result.HasLabel("success"));
+        EXPECT_FALSE(result["success"].Boolean());
+    };
+
+    invokeInvalidBoolean("setAssociatedAudioMixing", "mixing", false);
+    invokeInvalidBoolean("setMuted", "muted", true);
+}
+
 TEST_F(DisplaySettingsL2Test, ExercisesExplicitDisplayAndAudioPortQueries)
 {
     JsonObject video;
