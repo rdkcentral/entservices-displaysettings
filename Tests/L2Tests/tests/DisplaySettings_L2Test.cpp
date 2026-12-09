@@ -19,8 +19,16 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
+#include <thread>
+
 #include "L2Tests.h"
 #include "L2TestsMock.h"
+#include "DeviceSettingsAudioMock.h"
+#include "DeviceSettingsDisplayMock.h"
+#include "DeviceSettingsHDMIInMock.h"
+#include "DeviceSettingsVideoDeviceMock.h"
+#include "DeviceSettingsVideoPortMock.h"
 
 using namespace WPEFramework;
 
@@ -35,6 +43,12 @@ protected:
     dsAudioOutPortConnectCB_t m_audioOutConnectCB = nullptr;
     dsAudioFormatUpdateCB_t m_audioFormatUpdateCB = nullptr;
     dsAtmosCapsChangeCB_t m_atmosCapabilityCB = nullptr;
+    Exchange::IDeviceSettingsVideoPort::INotification* m_videoPortNotification = nullptr;
+    Exchange::IDeviceSettingsAudio::INotification* m_audioNotification = nullptr;
+    Exchange::IDeviceSettingsDisplay::INotification* m_displayNotification = nullptr;
+    Exchange::IDeviceSettingsDisplay::IDisplayHDMIHotPlugNotification* m_displayHotPlugNotification = nullptr;
+    Exchange::IDeviceSettingsVideoDevice::INotification* m_videoDeviceNotification = nullptr;
+    Exchange::IDeviceSettingsHDMIIn::INotification* m_hdmiInNotification = nullptr;
 
     void ConfigureDeviceSettingsHal()
     {
@@ -148,6 +162,55 @@ protected:
                 }));
     }
 
+    void ConfigureDeviceSettingsNotifications()
+    {
+        ON_CALL(DeviceSettingsAudioMock::Mock(), GetAudioHDMIARCPortId(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [](const int32_t, int32_t& portId) {
+                    portId = 0;
+                    return Core::ERROR_NONE;
+                }));
+        ON_CALL(DeviceSettingsVideoPortMock::Mock(), Register(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](const std::string&, Exchange::IDeviceSettingsVideoPort::INotification* notification) {
+                    m_videoPortNotification = notification;
+                    return Core::ERROR_NONE;
+                }));
+        ON_CALL(DeviceSettingsAudioMock::Mock(), Register(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](const std::string&, Exchange::IDeviceSettingsAudio::INotification* notification) {
+                    m_audioNotification = notification;
+                    return Core::ERROR_NONE;
+                }));
+        ON_CALL(DeviceSettingsDisplayMock::Mock(),
+                Register(::testing::_, ::testing::A<Exchange::IDeviceSettingsDisplay::INotification*>()))
+            .WillByDefault(::testing::Invoke(
+                [&](const std::string&, Exchange::IDeviceSettingsDisplay::INotification* notification) {
+                    m_displayNotification = notification;
+                    return Core::ERROR_NONE;
+                }));
+        ON_CALL(DeviceSettingsDisplayMock::Mock(),
+                Register(::testing::_, ::testing::A<Exchange::IDeviceSettingsDisplay::IDisplayHDMIHotPlugNotification*>()))
+            .WillByDefault(::testing::Invoke(
+                [&](const std::string&,
+                    Exchange::IDeviceSettingsDisplay::IDisplayHDMIHotPlugNotification* notification) {
+                    m_displayHotPlugNotification = notification;
+                    return Core::ERROR_NONE;
+                }));
+        ON_CALL(DeviceSettingsVideoDeviceMock::Mock(), Register(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](const std::string&, Exchange::IDeviceSettingsVideoDevice::INotification* notification) {
+                    m_videoDeviceNotification = notification;
+                    return Core::ERROR_NONE;
+                }));
+        ON_CALL(DeviceSettingsHDMIInMock::Mock(), Register(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](const std::string&, Exchange::IDeviceSettingsHDMIIn::INotification* notification) {
+                    m_hdmiInNotification = notification;
+                    return Core::ERROR_NONE;
+                }));
+    }
+
     void DeactivateAndWait(const char* callsign)
     {
         std::string state;
@@ -180,6 +243,7 @@ protected:
     {
         ConfigureDeviceSettingsHal();
         ConfigurePowerManagerHal();
+        ConfigureDeviceSettingsNotifications();
         ActivateAndWait("org.rdk.PowerManager");
         ActivateAndWait("org.rdk.DeviceSettings");
         ActivateAndWait("org.rdk.DisplaySettings");
@@ -1285,4 +1349,58 @@ TEST_F(DisplaySettingsL2Test, ExercisesAtmosCapabilityEvent)
     ASSERT_NE(m_atmosCapabilityCB, nullptr);
     m_atmosCapabilityCB(dsAUDIO_ATMOS_ATMOSMETADATA, true);
     m_atmosCapabilityCB(dsAUDIO_ATMOS_NOTSUPPORTED, false);
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesDeviceSettingsNotificationEvents)
+{
+    ASSERT_NE(m_videoPortNotification, nullptr);
+    ASSERT_NE(m_audioNotification, nullptr);
+    ASSERT_NE(m_displayNotification, nullptr);
+    ASSERT_NE(m_displayHotPlugNotification, nullptr);
+    ASSERT_NE(m_videoDeviceNotification, nullptr);
+    ASSERT_NE(m_hdmiInNotification, nullptr);
+
+    Exchange::IDeviceSettingsVideoPort::ResolutionChange resolution{};
+    resolution.width = 1920;
+    resolution.height = 1080;
+    m_videoPortNotification->OnResolutionPreChange(resolution);
+    m_videoPortNotification->OnResolutionPostChange(resolution);
+    m_videoPortNotification->OnVideoFormatUpdate(
+        static_cast<Exchange::IDeviceSettingsVideoPort::HDRStandard>(0));
+
+    m_audioNotification->OnAudioOutHotPlug(
+        Exchange::IDeviceSettingsAudio::AudioPortType::AUDIO_PORT_TYPE_HDMIARC, 0, true);
+    m_audioNotification->OnAudioOutHotPlug(
+        Exchange::IDeviceSettingsAudio::AudioPortType::AUDIO_PORT_TYPE_HDMIARC, 0, false);
+    m_audioNotification->OnAudioFormatUpdate(
+        static_cast<Exchange::IDeviceSettingsAudio::AudioFormat>(0));
+    m_audioNotification->OnDolbyAtmosCapabilitiesChanged(
+        static_cast<Exchange::IDeviceSettingsAudio::DolbyAtmosCapability>(0), true);
+    m_audioNotification->OnDolbyAtmosCapabilitiesChanged(
+        static_cast<Exchange::IDeviceSettingsAudio::DolbyAtmosCapability>(0), false);
+    m_audioNotification->OnAudioPortStateChanged(
+        Exchange::IDeviceSettingsAudio::AudioPortState::AUDIO_PORT_STATE_INITIALIZED);
+    m_audioNotification->OnAssociatedAudioMixingChanged(true);
+    m_audioNotification->OnAssociatedAudioMixingChanged(false);
+    m_audioNotification->OnAudioFaderControlChanged(-10);
+    m_audioNotification->OnAudioPrimaryLanguageChanged("eng");
+    m_audioNotification->OnAudioSecondaryLanguageChanged("spa");
+
+    m_displayHotPlugNotification->OnDisplayHDMIHotPlug(
+        Exchange::IDeviceSettingsDisplay::DS_DISPLAY_EVENT_CONNECTED);
+    m_displayHotPlugNotification->OnDisplayHDMIHotPlug(
+        Exchange::IDeviceSettingsDisplay::DS_DISPLAY_EVENT_DISCONNECTED);
+    m_displayNotification->OnDisplayRxSense(
+        Exchange::IDeviceSettingsDisplay::DisplayEvent::DS_DISPLAY_RXSENSE_ON);
+    m_displayNotification->OnDisplayRxSense(
+        Exchange::IDeviceSettingsDisplay::DisplayEvent::DS_DISPLAY_RXSENSE_OFF);
+    m_videoDeviceNotification->OnZoomSettingsChanged(
+        static_cast<Exchange::IDeviceSettingsVideoDevice::VideoZoom>(0));
+    m_videoDeviceNotification->OnZoomSettingsChanged(
+        static_cast<Exchange::IDeviceSettingsVideoDevice::VideoZoom>(1));
+    m_hdmiInNotification->OnHDMIInEventHotPlug(
+        static_cast<Exchange::IDeviceSettingsHDMIIn::HDMIInPort>(0), true);
+    m_hdmiInNotification->OnHDMIInEventHotPlug(
+        static_cast<Exchange::IDeviceSettingsHDMIIn::HDMIInPort>(0), false);
+    std::this_thread::sleep_for(std::chrono::milliseconds(250));
 }
