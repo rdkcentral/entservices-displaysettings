@@ -884,6 +884,20 @@ TEST_F(DisplaySettingsAudioTest, CecAndArcHelpersCoverUnavailableAndTimerPaths)
     DisplaySettingsL1TestAccess::Timer(*plugin);
 }
 
+TEST_F(DisplaySettingsAudioTest, CecHelperCoversActivatedHdmiCecSinkPath)
+{
+    InitPlugin();
+
+    ON_CALL(service, State())
+        .WillByDefault(Return(PluginHost::IShell::state::ACTIVATED));
+    ON_CALL(service, QueryInterfaceByCallsign(
+        ::testing::Eq(static_cast<uint32_t>(PluginHost::IShell::ID)),
+        ::testing::Eq(std::string("org.rdk.HdmiCecSink"))))
+        .WillByDefault(Return(static_cast<void*>(&service)));
+
+    EXPECT_FALSE(DisplaySettingsL1TestAccess::SendPowerOn(*plugin));
+}
+
 TEST_F(DisplaySettingsAudioTest, ArcInitiationCoversMissingFailureAndSuccessPaths)
 {
     InitPlugin();
