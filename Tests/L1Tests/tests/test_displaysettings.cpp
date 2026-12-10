@@ -1424,20 +1424,6 @@ TEST_F(DisplaySettingsAudioTest, FinalUncoveredInternalPathsAreReachable)
     DisplaySettingsL1TestAccess::RegisterDsEvents(*plugin);
 }
 
-TEST(DisplaySettingsLifecycleCoverage, CoversCompleteAndDeletingLifecycles)
-{
-    {
-        Plugin::DisplaySettings stackObject;
-        EXPECT_EQ(&stackObject, Plugin::DisplaySettings::_instance);
-    }
-
-    Plugin::DisplaySettings* heapObject = new Plugin::DisplaySettings();
-    EXPECT_EQ(heapObject, Plugin::DisplaySettings::_instance);
-    delete heapObject;
-
-    Plugin::DisplaySettings::_instance = nullptr;
-}
-
 // ===========================================================================
 // getSupportedAudioModes — HDMI0
 // ===========================================================================

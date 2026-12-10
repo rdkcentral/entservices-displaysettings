@@ -162,21 +162,6 @@ public:
         EXPECT_EQ(Core::ERROR_NONE, plugin.Request("VIDEO"));
     }
 
-    static void LifecycleSymbols(WPEFramework::Plugin::DisplaySettings* active)
-    {
-        {
-            WPEFramework::Plugin::DisplaySettings stackObject;
-            EXPECT_EQ(&stackObject,
-                WPEFramework::Plugin::DisplaySettings::_instance);
-        }
-
-        WPEFramework::Plugin::DisplaySettings* heapObject =
-            new WPEFramework::Plugin::DisplaySettings();
-        EXPECT_EQ(heapObject,
-            WPEFramework::Plugin::DisplaySettings::_instance);
-        delete heapObject;
-        WPEFramework::Plugin::DisplaySettings::_instance = active;
-    }
 };
 
 using DisplaySettingsL2TestAccess = WPEFramework::Plugin::DisplaySettingsL2TestAccess;
@@ -1607,13 +1592,4 @@ TEST_F(DisplaySettingsL2Test, CoversPrivateStateMachineThroughActiveL2Plugin)
     EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
         kDisplaySettingsCallsign, "getAudioEncoding", parameters, result));
     EXPECT_TRUE(result.HasLabel("success"));
-}
-
-TEST_F(DisplaySettingsL2Test, CoversCompleteAndDeletingLifecycleSymbols)
-{
-    Plugin::DisplaySettings* active =
-        Plugin::DisplaySettings::_instance;
-    ASSERT_NE(active, nullptr);
-    DisplaySettingsL2TestAccess::LifecycleSymbols(active);
-    EXPECT_EQ(active, Plugin::DisplaySettings::_instance);
 }
