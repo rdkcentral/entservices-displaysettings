@@ -1332,7 +1332,7 @@ TEST_F(DisplaySettingsL2Test, ExercisesAudioFormatUpdateEvent)
 {
     ASSERT_NE(m_audioFormatUpdateCB, nullptr);
     m_audioFormatUpdateCB(dsAUDIO_FORMAT_PCM);
-    m_audioFormatUpdateCB(dsAUDIO_FORMAT_DOLBY_AC3);
+    m_audioFormatUpdateCB(static_cast<dsAudioFormat_t>(1));
     WaitForEventDispatch();
 }
 
@@ -1366,4 +1366,34 @@ TEST_F(DisplaySettingsL2Test, InitializesAudioPortsWhenDeviceSettingsActivatesWh
     // OnDeviceSettingsActivated dispatches EV_DS_ACTIVATED_INIT asynchronously.
     // Allow the worker-pool job to run after the service reaches activated state.
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesEventsAfterDeviceSettingsRestart)
+{
+    DeactivateAndWait("org.rdk.DeviceSettings");
+    ActivateAndWait("org.rdk.DeviceSettings");
+    WaitForEventDispatch();
+
+    ASSERT_NE(m_videoFormatUpdateCB, nullptr);
+    ASSERT_NE(m_audioOutConnectCB, nullptr);
+    ASSERT_NE(m_audioFormatUpdateCB, nullptr);
+    ASSERT_NE(m_atmosCapabilityCB, nullptr);
+    ASSERT_NE(m_displayEventCB, nullptr);
+
+    m_videoFormatUpdateCB(dsHDRSTANDARD_HDR10);
+    m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI_ARC, 0, true);
+    m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI_ARC, 0, false);
+    m_audioFormatUpdateCB(dsAUDIO_FORMAT_PCM);
+    m_atmosCapabilityCB(dsAUDIO_ATMOS_ATMOSMETADATA, true);
+    m_atmosCapabilityCB(dsAUDIO_ATMOS_NOTSUPPORTED, false);
+    m_displayEventCB(0, static_cast<dsDisplayEvent_t>(0), nullptr);
+    m_displayEventCB(0, static_cast<dsDisplayEvent_t>(1), nullptr);
+    WaitForEventDispatch();
+
+    JsonObject parameters;
+    parameters["audioPort"] = "HDMI_ARC0";
+    JsonObject result;
+    EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+        kDisplaySettingsCallsign, "getEnableAudioPort", parameters, result));
+    EXPECT_TRUE(result.HasLabel("success"));
 }

@@ -45,6 +45,7 @@ using ThermalTemperature = WPEFramework::Exchange::IPowerManager::ThermalTempera
 namespace WPEFramework {
 
     namespace Plugin {
+        class DisplaySettingsL1TestAccess;
 		// This is a server for a JSONRPC communication channel.
 		// For a plugin to be capable to handle JSONRPC, inherit from PluginHost::JSONRPC.
 		// By inheriting from this class, the plugin realizes the interface PluginHost::IDispatcher.
@@ -637,6 +638,7 @@ namespace WPEFramework {
             static DisplaySettings* _instance;
 
 	private: 
+            friend class DisplaySettingsL1TestAccess;
 	    mutable Core::CriticalSection _adminLock;
 
         };
