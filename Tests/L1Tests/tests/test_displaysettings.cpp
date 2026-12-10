@@ -295,7 +295,9 @@ public:
     static Core::JSONRPC::Handler& HandlerV2(
         WPEFramework::Plugin::DisplaySettings& plugin)
     {
-        return plugin.GetHandler(2);
+        Core::JSONRPC::Handler* handler = plugin.GetHandler(2);
+        EXPECT_NE(handler, nullptr);
+        return *handler;
     }
 
     static void SetArcState(WPEFramework::Plugin::DisplaySettings& plugin, int value)
