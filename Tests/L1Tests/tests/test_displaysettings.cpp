@@ -316,6 +316,12 @@ public:
         plugin.m_arcEarcAudioEnabled = value;
     }
 
+    static void SetDeviceType(WPEFramework::Plugin::DisplaySettings& plugin, int value)
+    {
+        std::lock_guard<std::mutex> lock(plugin.m_AudioDeviceStatesUpdateMutex);
+        plugin.m_hdmiInAudioDeviceType = value;
+    }
+
     static void SetDeviceDetected(WPEFramework::Plugin::DisplaySettings& plugin, bool value)
     {
         plugin.m_hdmiCecAudioDeviceDetected = value;
@@ -1532,6 +1538,106 @@ TEST_F(DisplaySettingsAudioTest, ComRpcFailureScenarioCoversErrorAndFallbackPath
     for (const std::string& method : failureQueries) {
         SCOPED_TRACE(method);
         Call(method, "{\"audioPort\":\"HDMI0\",\"videoDisplay\":\"HDMI0\"}");
+    }
+}
+
+TEST_F(DisplaySettingsAudioTest, ArcRoutingStateMatrixCoversEnableAndDisablePaths)
+{
+    ON_CALL(*powerMock, GetPowerState(_, _))
+        .WillByDefault([this](Exchange::IPowerManager::PowerState& current,
+                              Exchange::IPowerManager::PowerState& previous) {
+            current = Exchange::IPowerManager::POWER_STATE_ON;
+            previous = Exchange::IPowerManager::POWER_STATE_STANDBY;
+            {
+                std::lock_guard<std::mutex> lock(powerMutex);
+                ++powerStateQueries;
+            }
+            powerCv.notify_all();
+            return Core::ERROR_NONE;
+        });
+    ON_CALL(*audioMock, GetStereoAuto(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(1), Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, GetStereoMode(_, _, _))
+        .WillByDefault(DoAll(
+            SetArgReferee<1>(Audio::AUDIO_STEREO_PASSTHROUGH),
+            Return(Core::ERROR_NONE)));
+    InitPlugin();
+
+    const auto setPort = [this](bool enabled) {
+        Call("setEnableAudioPort",
+             enabled ? "{\"audioPort\":\"HDMI_ARC0\",\"enable\":true}"
+                     : "{\"audioPort\":\"HDMI_ARC0\",\"enable\":false}");
+    };
+
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, false);
+    setPort(true);
+
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, true);
+    DisplaySettingsL1TestAccess::SetDeviceType(*plugin, 0);
+    setPort(true);
+
+    DisplaySettingsL1TestAccess::SetDeviceType(*plugin, static_cast<int>(
+        Audio::AudioARCType::AUDIO_ARCTYPE_EARC));
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+    setPort(true);
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, true);
+    setPort(true);
+    setPort(false);
+
+    DisplaySettingsL1TestAccess::SetDeviceType(*plugin, static_cast<int>(
+        Audio::AudioARCType::AUDIO_ARCTYPE_ARC));
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+    for (const int sadState : {
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_RECEIVED,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UNKNOWN}) {
+        DisplaySettingsL1TestAccess::SetSadState(*plugin, sadState);
+        DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+        setPort(true);
+    }
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, true);
+    setPort(true);
+    setPort(false);
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, false);
+    setPort(false);
+}
+
+TEST_F(DisplaySettingsAudioTest, EnumMappingMatrixCoversAudioAndZoomValues)
+{
+    InitPlugin();
+
+    const std::vector<Audio::AudioFormat> audioFormats = {
+        static_cast<Audio::AudioFormat>(0),
+        static_cast<Audio::AudioFormat>(1),
+        static_cast<Audio::AudioFormat>(2),
+        static_cast<Audio::AudioFormat>(3),
+        static_cast<Audio::AudioFormat>(4),
+        static_cast<Audio::AudioFormat>(99),
+    };
+    for (const Audio::AudioFormat format : audioFormats) {
+        ON_CALL(*audioMock, GetAudioFormat(kHdmiHandle, _))
+            .WillByDefault(DoAll(SetArgReferee<1>(format), Return(Core::ERROR_NONE)));
+        Call("getAudioFormat", "{\"audioPort\":\"HDMI0\"}");
+    }
+
+    const std::vector<VideoDevice::VideoZoom> zoomValues = {
+        VideoDevice::VideoZoom::DS_VIDEO_DEVICE_ZOOM_NONE,
+        VideoDevice::VideoZoom::DS_VIDEO_DEVICE_ZOOM_FULL,
+        VideoDevice::VideoZoom::DS_VIDEO_DEVICE_ZOOM_LB_16_9,
+        VideoDevice::VideoZoom::DS_VIDEO_DEVICE_ZOOM_LB_14_9,
+        VideoDevice::VideoZoom::DS_VIDEO_DEVICE_ZOOM_CCO,
+        VideoDevice::VideoZoom::DS_VIDEO_DEVICE_ZOOM_PAN_SCAN,
+        VideoDevice::VideoZoom::DS_VIDEO_DEVICE_ZOOM_PLATFORM,
+        VideoDevice::VideoZoom::DS_VIDEO_DEVICE_ZOOM_16_9_ZOOM,
+        VideoDevice::VideoZoom::DS_VIDEO_DEVICE_ZOOM_PILLARBOX_4_3,
+        VideoDevice::VideoZoom::DS_VIDEO_DEVICE_ZOOM_WIDE_4_3,
+        VideoDevice::VideoZoom::DS_VIDEO_DEVICE_ZOOM_UNKNOWN,
+    };
+    for (const VideoDevice::VideoZoom zoom : zoomValues) {
+        ON_CALL(*videoDeviceMock, GetVideoDeviceDFC(_, _))
+            .WillByDefault(DoAll(SetArgReferee<1>(zoom), Return(Core::ERROR_NONE)));
+        Call("getZoomSetting", "{\"videoDisplay\":\"HDMI0\"}");
     }
 }
 

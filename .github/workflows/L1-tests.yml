@@ -653,7 +653,11 @@ jobs:
               '*/Tests/L1Tests/tests/*' \
               '*/Thunder/*' \
               -o filtered_coverage.info && grep -q '^SF:' filtered_coverage.info; then
-              genhtml -o coverage -t "entservices-displaysettings coverage" filtered_coverage.info
+              lcov -e filtered_coverage.info \
+                '*/entservices-displaysettings/plugin/*' \
+                -o l1-plugin-coverage.info
+              genhtml --branch-coverage -o coverage \
+                -t "entservices-displaysettings coverage" l1-plugin-coverage.info
             else
               echo "Filtered L1 coverage contains no production source records; skipping genhtml."
             fi
@@ -668,6 +672,7 @@ jobs:
           name: artifacts-L1-displaysettings
           path: |
             coverage/
+            l1-plugin-coverage.info
             valgrind_log
             rdkL1TestResultsWithoutValgrind.json
             rdkL1TestResultsWithValgrind.json
