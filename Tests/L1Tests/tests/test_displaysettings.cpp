@@ -243,12 +243,6 @@ public:
         plugin.sendMsgToQueue(message, nullptr);
     }
 
-    static void InitWorker(WPEFramework::Plugin::DisplaySettings& plugin)
-    {
-        WPEFramework::Plugin::DisplaySettings::_instance = &plugin;
-        WPEFramework::Plugin::DisplaySettings::initAudioPortsWorker();
-    }
-
     static void RegisterDsEvents(WPEFramework::Plugin::DisplaySettings& plugin)
     {
         plugin.registerDsEventHandlers();
@@ -1010,7 +1004,6 @@ TEST_F(DisplaySettingsAudioTest, PowerStateAndQueueCoverWorkerPaths)
     plugin->onPowerModeChanged(
         Exchange::IPowerManager::POWER_STATE_ON,
         Exchange::IPowerManager::POWER_STATE_STANDBY);
-    DisplaySettingsL1TestAccess::InitWorker(*plugin);
     EXPECT_EQ(Core::ERROR_NONE, plugin->Request("GAME"));
     EXPECT_EQ(Core::ERROR_NONE, plugin->Request("VIDEO"));
 }
