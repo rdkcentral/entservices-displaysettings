@@ -1397,3 +1397,38 @@ TEST_F(DisplaySettingsL2Test, ExercisesEventsAfterDeviceSettingsRestart)
         kDisplaySettingsCallsign, "getEnableAudioPort", parameters, result));
     EXPECT_TRUE(result.HasLabel("success"));
 }
+
+TEST_F(DisplaySettingsL2Test, ExercisesCapabilityProfileAndResetScenarios)
+{
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        const uint32_t status = InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result);
+        SCOPED_TRACE(method);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    JsonObject audio;
+    audio["audioPort"] = "HDMI0";
+    for (const char* method : {
+             "getSettopAudioCapabilities",
+             "getSettopMS12Capabilities",
+             "getSupportedMS12Config",
+             "getMS12AudioProfile",
+             "getSupportedMS12AudioProfiles",
+             "resetBassEnhancer",
+             "resetDialogEnhancement",
+             "resetVolumeLeveller",
+             "resetSurroundVirtualizer"}) {
+        invoke(method, audio);
+    }
+
+    JsonObject profileOverride;
+    profileOverride["audioPort"] = "HDMI0";
+    profileOverride["operation"] = "set";
+    profileOverride["profileName"] = "movie";
+    profileOverride["ms12SettingsName"] = "dialog";
+    profileOverride["ms12SettingsValue"] = "on";
+    invoke("setMS12ProfileSettingsOverride", profileOverride);
+}
