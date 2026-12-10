@@ -374,8 +374,11 @@ TEST_F(DisplaySettingsL2Test, SetEnableVideoPortDisablesConnectedDisplay)
     EXPECT_TRUE(result["success"].Boolean());
 }
 
-TEST_F(DisplaySettingsL2Test, SetEnableVideoPortRejectsDisconnectedDisplay)
+TEST_F(DisplaySettingsL2Test, SetEnableVideoPortIgnoresDisplayConnectionState)
 {
+    // setEnableVideoPort enables/disables the video port itself and does not
+    // gate on the display's connection state, so the call should still reach
+    // the HAL and succeed even when the display is reported as disconnected.
     JsonObject parameters;
     JsonObject result;
     parameters["videoDisplay"] = "Internal0";
@@ -386,15 +389,15 @@ TEST_F(DisplaySettingsL2Test, SetEnableVideoPortRejectsDisconnectedDisplay)
             *connected = false;
             return dsERR_NONE;
         }));
-    EXPECT_CALL(*p_dsVideoPortHalMock, dsEnableVideoPort(::testing::_, ::testing::_))
-        .Times(0);
+    EXPECT_CALL(*p_dsVideoPortHalMock, dsEnableVideoPort(::testing::_, false))
+        .WillOnce(::testing::Return(dsERR_NONE));
 
     const uint32_t status = InvokeServiceMethod(
         kDisplaySettingsCallsign, "setEnableVideoPort", parameters, result);
 
     EXPECT_EQ(Core::ERROR_NONE, status);
     ASSERT_TRUE(result.HasLabel("success"));
-    EXPECT_FALSE(result["success"].Boolean());
+    EXPECT_TRUE(result["success"].Boolean());
 }
 
 TEST_F(DisplaySettingsL2Test, SetEnableVideoPortReportsHalFailure)
