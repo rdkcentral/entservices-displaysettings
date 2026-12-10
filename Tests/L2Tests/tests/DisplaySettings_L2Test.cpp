@@ -162,6 +162,30 @@ public:
         EXPECT_EQ(Core::ERROR_NONE, plugin.Request("VIDEO"));
     }
 
+    static void HeaderDelegatePaths(WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        (void)plugin.QueryInterface(Exchange::IDeviceOptimizeStateActivator::ID);
+        (void)plugin._DSAudioNotification->QueryInterface(0);
+        (void)plugin._DSHDMIInNotification->QueryInterface(0);
+        (void)plugin._DSDisplayNotification->QueryInterface(0);
+        (void)plugin._DSDisplayHotPlugNotification->QueryInterface(0);
+        (void)plugin._DSVideoPortNotification->QueryInterface(0);
+        (void)plugin._DSVideoDeviceNotification->QueryInterface(0);
+
+        plugin._DSVideoPortNotification->OnHDCPStatusChange(
+            static_cast<Exchange::IDeviceSettingsVideoPort::HDCPStatus>(0));
+        plugin._DSVideoDeviceNotification->OnDisplayFrameratePreChange("");
+        plugin._DSVideoDeviceNotification->OnDisplayFrameratePostChange("");
+
+        auto* power = plugin._pwrMgrNotification.baseInterface<
+            Exchange::IPowerManager::IModeChangedNotification>();
+        ASSERT_NE(power, nullptr);
+        (void)power->QueryInterface(0);
+        power->OnPowerModeChanged(
+            Exchange::IPowerManager::POWER_STATE_STANDBY,
+            Exchange::IPowerManager::POWER_STATE_STANDBY);
+        EXPECT_TRUE(plugin.Information().empty());
+    }
 };
 
 using DisplaySettingsL2TestAccess = WPEFramework::Plugin::DisplaySettingsL2TestAccess;
@@ -1584,6 +1608,7 @@ TEST_F(DisplaySettingsL2Test, CoversPrivateStateMachineThroughActiveL2Plugin)
     DisplaySettingsL2TestAccess::CECUnavailablePaths(*displaySettings);
     DisplaySettingsL2TestAccess::StateMachinePaths(*displaySettings);
     DisplaySettingsL2TestAccess::QueueAndRequestPaths(*displaySettings);
+    DisplaySettingsL2TestAccess::HeaderDelegatePaths(*displaySettings);
     WaitForEventDispatch();
 
     JsonObject parameters;

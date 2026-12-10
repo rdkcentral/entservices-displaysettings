@@ -263,6 +263,25 @@ public:
         plugin.connectedVideoDisplaysUpdated(1);
     }
 
+    template <typename Notification>
+    static void QueryNotification(Notification& notification)
+    {
+        (void)notification.QueryInterface(0);
+    }
+
+    static void PowerNotificationCallbacks(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        Exchange::IPowerManager::IModeChangedNotification* notification =
+            plugin._pwrMgrNotification.baseInterface<
+                Exchange::IPowerManager::IModeChangedNotification>();
+        ASSERT_NE(notification, nullptr);
+        (void)notification->QueryInterface(0);
+        notification->OnPowerModeChanged(
+            Exchange::IPowerManager::POWER_STATE_STANDBY,
+            Exchange::IPowerManager::POWER_STATE_STANDBY);
+    }
+
     static void InitializeHdmiCecClient(WPEFramework::Plugin::DisplaySettings& plugin)
     {
         const string previousClientCount = std::to_string(
@@ -1428,6 +1447,38 @@ TEST_F(DisplaySettingsAudioTest, FinalUncoveredInternalPathsAreReachable)
 
     DisplaySettingsL1TestAccess::InitializeHdmiCecClient(*plugin);
     DisplaySettingsL1TestAccess::RegisterDsEvents(*plugin);
+}
+
+TEST_F(DisplaySettingsAudioTest, HeaderDelegatesCoverInterfaceAndNoopCallbacks)
+{
+    InitPlugin();
+    ASSERT_NE(audioNotification, nullptr);
+    ASSERT_NE(hdmiInNotification, nullptr);
+    ASSERT_NE(displayNotification, nullptr);
+    ASSERT_NE(displayHotPlugNotification, nullptr);
+    ASSERT_NE(videoPortNotification, nullptr);
+    ASSERT_NE(videoDeviceNotification, nullptr);
+
+    EXPECT_EQ(nullptr,
+        plugin->QueryInterface(Exchange::IDeviceOptimizeStateActivator::ID));
+
+    DisplaySettingsL1TestAccess::QueryNotification(*audioNotification);
+    DisplaySettingsL1TestAccess::QueryNotification(*hdmiInNotification);
+    DisplaySettingsL1TestAccess::QueryNotification(*displayNotification);
+    DisplaySettingsL1TestAccess::QueryNotification(*displayHotPlugNotification);
+    DisplaySettingsL1TestAccess::QueryNotification(*videoPortNotification);
+    DisplaySettingsL1TestAccess::QueryNotification(*videoDeviceNotification);
+
+    videoPortNotification->OnHDCPStatusChange(
+        static_cast<VideoPortApi::HDCPStatus>(0));
+    videoDeviceNotification->OnDisplayFrameratePreChange("");
+    videoDeviceNotification->OnDisplayFrameratePreChange("1920x1080x60");
+    videoDeviceNotification->OnDisplayFrameratePostChange("");
+    videoDeviceNotification->OnDisplayFrameratePostChange("1920x1080x60");
+
+    DisplaySettingsL1TestAccess::PowerNotificationCallbacks(*plugin);
+
+    EXPECT_TRUE(plugin->Information().empty());
 }
 
 TEST_F(DisplaySettingsAudioTest, InvalidPortAndBoundaryScenarioCoversEarlyReturns)
