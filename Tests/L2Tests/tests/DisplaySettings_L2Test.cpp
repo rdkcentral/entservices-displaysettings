@@ -185,6 +185,11 @@ protected:
         EXPECT_EQ(Core::ERROR_NONE, WaitForPluginState(callsign, "activated", 10000));
     }
 
+    void WaitForEventDispatch()
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+
     DisplaySettingsL2Test()
     {
         ConfigureDeviceSettingsHal();
@@ -1306,6 +1311,9 @@ TEST_F(DisplaySettingsL2Test, ExercisesVideoFormatUpdateEvent)
 {
     ASSERT_NE(m_videoFormatUpdateCB, nullptr);
     m_videoFormatUpdateCB(static_cast<dsHDRStandard_t>(0));
+    m_videoFormatUpdateCB(dsHDRSTANDARD_HDR10);
+    m_videoFormatUpdateCB(dsHDRSTANDARD_HLG);
+    WaitForEventDispatch();
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesAudioOutputHotPlugEvent)
@@ -1315,12 +1323,17 @@ TEST_F(DisplaySettingsL2Test, ExercisesAudioOutputHotPlugEvent)
     m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI, 0, false);
     m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI_ARC, 0, true);
     m_audioOutConnectCB(dsAUDIOPORT_TYPE_HDMI_ARC, 0, false);
+    m_audioOutConnectCB(dsAUDIOPORT_TYPE_HEADPHONE, 0, true);
+    m_audioOutConnectCB(dsAUDIOPORT_TYPE_HEADPHONE, 0, false);
+    WaitForEventDispatch();
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesAudioFormatUpdateEvent)
 {
     ASSERT_NE(m_audioFormatUpdateCB, nullptr);
     m_audioFormatUpdateCB(dsAUDIO_FORMAT_PCM);
+    m_audioFormatUpdateCB(dsAUDIO_FORMAT_DOLBY_AC3);
+    WaitForEventDispatch();
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesAtmosCapabilityEvent)
@@ -1328,6 +1341,7 @@ TEST_F(DisplaySettingsL2Test, ExercisesAtmosCapabilityEvent)
     ASSERT_NE(m_atmosCapabilityCB, nullptr);
     m_atmosCapabilityCB(dsAUDIO_ATMOS_ATMOSMETADATA, true);
     m_atmosCapabilityCB(dsAUDIO_ATMOS_NOTSUPPORTED, false);
+    WaitForEventDispatch();
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesDisplayHotPlugCallback)
@@ -1335,6 +1349,7 @@ TEST_F(DisplaySettingsL2Test, ExercisesDisplayHotPlugCallback)
     ASSERT_NE(m_displayEventCB, nullptr);
     m_displayEventCB(0, static_cast<dsDisplayEvent_t>(0), nullptr);
     m_displayEventCB(0, static_cast<dsDisplayEvent_t>(1), nullptr);
+    WaitForEventDispatch();
 }
 
 TEST_F(DisplaySettingsL2Test, InitializesAudioPortsWhenDeviceSettingsActivatesWhilePowerIsOn)

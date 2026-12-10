@@ -108,7 +108,7 @@ set(DISPLAYSETTINGS_LIBS
     ${NAMESPACE}DisplaySettings
 )
 add_plugin_test_ex(PLUGIN_DISPLAYSETTINGS
-    tests/DisplaySettings_L1Test.cpp
+    "tests/DisplaySettings_L1Test.cpp;tests/test_displaysettings.cpp"
     "${DISPLAYSETTINGS_INC}"
     "${DISPLAYSETTINGS_LIBS}")
 

@@ -54,9 +54,17 @@ namespace {
 using Audio        = Exchange::IDeviceSettingsAudio;
 using AudioPort    = Audio::AudioPortType;
 using StereoMode   = Audio::StereoMode;
+using VideoDevice  = Exchange::IDeviceSettingsVideoDevice;
 using VideoPortApi = Exchange::IDeviceSettingsVideoPort;
+using DisplayApi   = Exchange::IDeviceSettingsDisplay;
+using VideoPortNotification = VideoPortApi::INotification;
+using AudioNotification = Audio::INotification;
+using DisplayHotPlugNotification = DisplayApi::IDisplayHDMIHotPlugNotification;
+using DisplayNotification = DisplayApi::INotification;
+using VideoDeviceNotification = VideoDevice::INotification;
 using SurroundMode = VideoPortApi::VideoPortSurroundMode;
 using HdmiInApi    = Exchange::IDeviceSettingsHDMIIn;
+using HdmiInNotification = HdmiInApi::INotification;
 using PortStatusIterator = HdmiInApi::IHDMIInPortConnectionStatusIterator;
 
 const std::string kDsCallsign    = "org.rdk.DeviceSettings";
@@ -145,8 +153,16 @@ protected:
     DeviceSettingsMock* dsMock = nullptr;
     DeviceSettingsAudioMock* audioMock = nullptr;
     DeviceSettingsVideoPortMock* videoPortMock = nullptr;
+    DeviceSettingsVideoDeviceMock* videoDeviceMock = nullptr;
+    DeviceSettingsDisplayMock* displayMock = nullptr;
     DeviceSettingsHDMIInMock* hdmiInMock = nullptr;
     PowerManagerMock* powerMock = nullptr;
+    VideoPortNotification* videoPortNotification = nullptr;
+    AudioNotification* audioNotification = nullptr;
+    DisplayHotPlugNotification* displayHotPlugNotification = nullptr;
+    DisplayNotification* displayNotification = nullptr;
+    VideoDeviceNotification* videoDeviceNotification = nullptr;
+    HdmiInNotification* hdmiInNotification = nullptr;
 
     // Static DeviceSettings configuration served by GetDeviceSettingConfigs()
     std::vector<Exchange::IDeviceSettings::AudioTypeConfigInfo> audioTypes;
@@ -156,6 +172,12 @@ protected:
     std::mutex powerMutex;
     std::condition_variable powerCv;
     unsigned int powerStateQueries = 0;
+    std::mutex resolutionMutex;
+    std::condition_variable resolutionCv;
+    bool resolutionProcessed = false;
+    std::mutex arcMutex;
+    std::condition_variable arcCv;
+    bool arcPortResolved = false;
     bool initialized = false;
     std::string savedGmockVerbose;
 
@@ -181,6 +203,8 @@ protected:
         dsMock = &DeviceSettingsMock::Mock();
         audioMock = &DeviceSettingsAudioMock::Mock();
         videoPortMock = &DeviceSettingsVideoPortMock::Mock();
+        videoDeviceMock = &DeviceSettingsVideoDeviceMock::Mock();
+        displayMock = &DeviceSettingsDisplayMock::Mock();
         hdmiInMock = &DeviceSettingsHDMIInMock::Mock();
         powerMock = &PowerManagerMock::Mock();
 
@@ -261,6 +285,38 @@ protected:
                 case VideoPortApi::DS_VIDEO_PORT_TYPE_INTERNAL: handle = kVideoInternalHandle; break;
                 default: return Core::ERROR_GENERAL;
                 }
+                return Core::ERROR_NONE;
+            });
+        ON_CALL(*videoPortMock, Register(_, _))
+            .WillByDefault([this](const string&, VideoPortNotification* notification) {
+                videoPortNotification = notification;
+                return Core::ERROR_NONE;
+            });
+        ON_CALL(*audioMock, Register(_, _))
+            .WillByDefault([this](const string&, AudioNotification* notification) {
+                audioNotification = notification;
+                return Core::ERROR_NONE;
+            });
+        ON_CALL(*displayMock,
+                Register(_, ::testing::A<DisplayHotPlugNotification*>()))
+            .WillByDefault([this](const string&, DisplayHotPlugNotification* notification) {
+                displayHotPlugNotification = notification;
+                return Core::ERROR_NONE;
+            });
+        ON_CALL(*displayMock,
+                Register(_, ::testing::A<DisplayNotification*>()))
+            .WillByDefault([this](const string&, DisplayNotification* notification) {
+                displayNotification = notification;
+                return Core::ERROR_NONE;
+            });
+        ON_CALL(*videoDeviceMock, Register(_, _))
+            .WillByDefault([this](const string&, VideoDeviceNotification* notification) {
+                videoDeviceNotification = notification;
+                return Core::ERROR_NONE;
+            });
+        ON_CALL(*hdmiInMock, Register(_, _))
+            .WillByDefault([this](const string&, HdmiInNotification* notification) {
+                hdmiInNotification = notification;
                 return Core::ERROR_NONE;
             });
 
@@ -415,6 +471,126 @@ TEST_F(DisplaySettingsAudioTest, Methods_AreRegistered)
 {
     EXPECT_EQ(Core::ERROR_NONE, handler.Exists(_T("getSupportedAudioModes")));
     EXPECT_EQ(Core::ERROR_NONE, handler.Exists(_T("getSoundMode")));
+}
+
+TEST_F(DisplaySettingsAudioTest, Activation_RegistersAllDeviceSettingsNotifications)
+{
+    EXPECT_CALL(*videoPortMock,
+        Register("DisplaySettings", &plugin->_DSVideoPortNotification));
+    EXPECT_CALL(*audioMock,
+        Register("DisplaySettings", &plugin->_DSAudioNotification));
+    EXPECT_CALL(*displayMock,
+        Register("DisplaySettings",
+            ::testing::TypedEq<Exchange::IDeviceSettingsDisplay::IDisplayHDMIHotPlugNotification*>(
+                &plugin->_DSDisplayHotPlugNotification)));
+    EXPECT_CALL(*displayMock,
+        Register("DisplaySettings",
+            ::testing::TypedEq<Exchange::IDeviceSettingsDisplay::INotification*>(
+                &plugin->_DSDisplayNotification)));
+    EXPECT_CALL(*videoDeviceMock,
+        Register("DisplaySettings", &plugin->_DSVideoDeviceNotification));
+    EXPECT_CALL(*hdmiInMock,
+        Register("DisplaySettings", &plugin->_DSHDMIInNotification));
+
+    InitPlugin();
+}
+
+TEST_F(DisplaySettingsAudioTest, DeviceSettingsEvents_AreForwardedByNotificationDelegates)
+{
+    ON_CALL(*audioMock, GetAudioHDMIARCPortId(kArcHandle, _))
+        .WillByDefault([this](const int32_t, int32_t& portId) {
+            portId = 1;
+            {
+                std::lock_guard<std::mutex> lock(arcMutex);
+                arcPortResolved = true;
+            }
+            arcCv.notify_all();
+            return Core::ERROR_NONE;
+        });
+
+    InitPlugin();
+    ASSERT_NE(videoPortNotification, nullptr);
+    ASSERT_NE(audioNotification, nullptr);
+    ASSERT_NE(displayHotPlugNotification, nullptr);
+    ASSERT_NE(displayNotification, nullptr);
+    ASSERT_NE(videoDeviceNotification, nullptr);
+    ASSERT_NE(hdmiInNotification, nullptr);
+
+    EXPECT_CALL(*videoPortMock, IsVideoPortDisplayConnected(kVideoHdmiHandle, _))
+        .WillRepeatedly([this](const int32_t, bool& connected) {
+            connected = true;
+            {
+                std::lock_guard<std::mutex> lock(resolutionMutex);
+                resolutionProcessed = true;
+            }
+            resolutionCv.notify_all();
+            return Core::ERROR_NONE;
+        });
+    ON_CALL(*videoPortMock, GetVideoPortResolution(kVideoHdmiHandle, _, _))
+        .WillByDefault(DoAll(
+            [](const int32_t, VideoPortApi::VideoPortResolution& resolution, const bool) {
+                resolution.name = "1080p";
+                resolution.pixelResolution = VideoPortApi::VideoResolution::DS_VIDEO_PIXELRES_1920X1080;
+            },
+            Return(Core::ERROR_NONE)));
+
+    VideoPortApi::ResolutionChange resolutionChange;
+    resolutionChange.width = 1920;
+    resolutionChange.height = 1080;
+    videoPortNotification->OnResolutionPreChange(resolutionChange);
+    videoPortNotification->OnResolutionPostChange(resolutionChange);
+
+    {
+        std::unique_lock<std::mutex> lock(resolutionMutex);
+        EXPECT_TRUE(resolutionCv.wait_for(
+            lock, std::chrono::milliseconds(1000), [&] { return resolutionProcessed; }))
+            << "The asynchronous resolution event was not dispatched";
+    }
+
+    videoPortNotification->OnVideoFormatUpdate(
+        static_cast<VideoPortApi::HDRStandard>(0));
+    audioNotification->OnAudioOutHotPlug(
+        Audio::AUDIO_PORT_TYPE_HDMIARC, 0, true);
+    audioNotification->OnAudioOutHotPlug(
+        Audio::AUDIO_PORT_TYPE_HDMIARC, 0, false);
+    audioNotification->OnAudioFormatUpdate(
+        static_cast<Audio::AudioFormat>(0));
+    audioNotification->OnDolbyAtmosCapabilitiesChanged(
+        static_cast<Audio::DolbyAtmosCapability>(0), true);
+    audioNotification->OnDolbyAtmosCapabilitiesChanged(
+        static_cast<Audio::DolbyAtmosCapability>(0), false);
+    audioNotification->OnAudioPortStateChanged(
+        Audio::AudioPortState::AUDIO_PORT_STATE_INITIALIZED);
+    audioNotification->OnAudioPortStateChanged(
+        static_cast<Audio::AudioPortState>(1));
+    audioNotification->OnAssociatedAudioMixingChanged(true);
+    audioNotification->OnAudioFaderControlChanged(25);
+    audioNotification->OnAudioPrimaryLanguageChanged("eng");
+    audioNotification->OnAudioSecondaryLanguageChanged("spa");
+    displayHotPlugNotification->OnDisplayHDMIHotPlug(
+        static_cast<DisplayApi::DisplayEvent>(0));
+    displayHotPlugNotification->OnDisplayHDMIHotPlug(
+        static_cast<DisplayApi::DisplayEvent>(1));
+    displayNotification->OnDisplayRxSense(
+        static_cast<DisplayApi::DisplayEvent>(0));
+    displayNotification->OnDisplayRxSense(
+        static_cast<DisplayApi::DisplayEvent>(1));
+    videoDeviceNotification->OnZoomSettingsChanged(
+        static_cast<VideoDevice::VideoZoom>(0));
+    videoDeviceNotification->OnZoomSettingsChanged(
+        static_cast<VideoDevice::VideoZoom>(1));
+
+    {
+        std::unique_lock<std::mutex> lock(arcMutex);
+        EXPECT_TRUE(arcCv.wait_for(
+            lock, std::chrono::milliseconds(1000), [&] { return arcPortResolved; }))
+            << "The audio-port initialization event was not dispatched";
+    }
+
+    hdmiInNotification->OnHDMIInEventHotPlug(
+        static_cast<HdmiInApi::HDMIInPort>(1), true);
+    hdmiInNotification->OnHDMIInEventHotPlug(
+        static_cast<HdmiInApi::HDMIInPort>(1), false);
 }
 
 // ===========================================================================
