@@ -292,12 +292,10 @@ public:
         plugin.onAudioDevicePowerStatusEventHandler(parameters);
     }
 
-    static Core::JSONRPC::Handler& HandlerV2(
+    static Core::JSONRPC::Handler* HandlerV2(
         WPEFramework::Plugin::DisplaySettings& plugin)
     {
-        Core::JSONRPC::Handler* handler = plugin.GetHandler(2);
-        EXPECT_NE(handler, nullptr);
-        return *handler;
+        return plugin.GetHandler(2);
     }
 
     static void SetArcState(WPEFramework::Plugin::DisplaySettings& plugin, int value)
@@ -692,9 +690,14 @@ protected:
     std::string CallV2(const std::string& method, const std::string& params)
     {
         std::string response;
+        Core::JSONRPC::Handler* version2Handler =
+            DisplaySettingsL1TestAccess::HandlerV2(*plugin);
+        EXPECT_NE(version2Handler, nullptr);
+        if (version2Handler == nullptr) {
+            return response;
+        }
         EXPECT_EQ(Core::ERROR_NONE,
-            DisplaySettingsL1TestAccess::HandlerV2(*plugin)
-                .Invoke(connection, method, params, response)) << response;
+            version2Handler->Invoke(connection, method, params, response)) << response;
         return response;
     }
 
