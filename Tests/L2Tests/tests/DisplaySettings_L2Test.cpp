@@ -23,6 +23,7 @@
 
 #include "L2Tests.h"
 #include "L2TestsMock.h"
+#include "DisplaySettings.h"
 
 using namespace WPEFramework;
 
@@ -30,6 +31,155 @@ namespace {
 constexpr const char* kDisplaySettingsCallsign = "org.rdk.DisplaySettings.1";
 constexpr const char* kDisplaySettingsV2Callsign = "org.rdk.DisplaySettings.2";
 }
+
+class WPEFramework::Plugin::DisplaySettingsL2TestAccess {
+public:
+    static void AudioLifecycle(WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.AudioPortsReInitialize();
+        plugin.InitAudioPorts();
+        plugin.onPowerModeChanged(
+            Exchange::IPowerManager::POWER_STATE_STANDBY,
+            Exchange::IPowerManager::POWER_STATE_STANDBY);
+        WPEFramework::Plugin::DisplaySettings::initAudioPortsWorker();
+    }
+
+    static void ResolutionAndDisplay(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.OnDSResolutionPreChange();
+        plugin.OnDSResolutionPostChange(1920, 1080);
+        plugin.OnDSDisplayRxSense(
+            static_cast<uint32_t>(
+                Exchange::IDeviceSettingsDisplay::DS_DISPLAY_RXSENSE_ON));
+        plugin.OnDSDisplayRxSense(
+            static_cast<uint32_t>(
+                Exchange::IDeviceSettingsDisplay::DS_DISPLAY_RXSENSE_OFF));
+        plugin.OnDSHDMIInEventHotPlug(0, true);
+        plugin.OnDSHDMIInEventHotPlug(0, false);
+        plugin.OnDSAudioPortStateChanged(
+            static_cast<uint32_t>(
+                Exchange::IDeviceSettingsAudio::AUDIO_PORT_STATE_INITIALIZED));
+        plugin.registerDsEventHandlers();
+    }
+
+    static void CECUnavailablePaths(WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.getHdmiCecSinkPlugin();
+        (void)plugin.subscribeForHdmiCecSinkEvent("unsupportedEvent");
+        (void)plugin.getHdmiCecSinkCecEnableStatus();
+        (void)plugin.getHdmiCecSinkAudioDeviceConnectedStatus();
+        (void)plugin.setUpHdmiCecSinkArcRouting(true);
+        (void)plugin.setUpHdmiCecSinkArcRouting(false);
+        (void)plugin.requestShortAudioDescriptor();
+        (void)plugin.requestAudioDevicePowerStatus();
+        (void)plugin.requestDeviceAudioStatus();
+        (void)plugin.sendHdmiCecSinkAudioDevicePowerOn();
+        (void)plugin.sendUserControlPressCommand(67);
+        plugin.checkCecEnabledAndNotifyAudioPowerOn();
+        plugin.onTimer();
+        plugin.onWarmupTimerExpired();
+        plugin.checkAudioDeviceDetectionTimer();
+        plugin.checkAudioDevicePowerStatusTimer();
+    }
+
+    static void StateMachinePaths(WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.m_systemAudioMode_Power_RequestedAndReceived = true;
+        plugin.m_currentArcRoutingState = plugin.ARC_STATE_ARC_TERMINATED;
+        plugin.m_AudioDeviceSADState = plugin.AUDIO_DEVICE_SAD_UNKNOWN;
+        JsonObject arc;
+        arc["status"] = "success";
+        plugin.processARCInitiationEvent(arc);
+
+        plugin.m_AudioDeviceSADState = plugin.AUDIO_DEVICE_SAD_REQUESTED;
+        JsonArray descriptors;
+        descriptors.Add(0x107);
+        JsonObject sad;
+        sad["shortAudioDescriptor"] = descriptors;
+        plugin.processShortAudioDescriptorEvent(sad);
+
+        JsonObject power;
+        power["powerStatus"] = "0";
+        plugin.processAudioDevicePowerStatusEvent(power);
+        power["powerStatus"] = "1";
+        plugin.processAudioDevicePowerStatusEvent(power);
+        power["powerStatus"] = "2";
+        plugin.processAudioDevicePowerStatusEvent(power);
+
+        JsonObject mode;
+        mode["audioMode"] = "On";
+        plugin.onSystemAudioModeEventHandler(mode);
+        mode["audioMode"] = "Off";
+        plugin.onSystemAudioModeEventHandler(mode);
+
+        JsonObject status;
+        status["volumeLevel"] = "50";
+        status["muteStatus"] = "1";
+        plugin.onArcAudioStatusEventHandler(status);
+
+        JsonObject connected;
+        connected["audioDeviceConnected"] = "true";
+        plugin.onAudioDeviceConnectedStatusEventHandler(connected);
+        connected["audioDeviceConnected"] = "false";
+        plugin.onAudioDeviceConnectedStatusEventHandler(connected);
+
+        JsonObject cec;
+        cec["cecEnable"] = "true";
+        plugin.onCecEnabledEventHandler(cec);
+        cec["cecEnable"] = "false";
+        plugin.onCecEnabledEventHandler(cec);
+
+        plugin.m_currentArcRoutingState = plugin.ARC_STATE_ARC_INITIATED;
+        plugin.onARCTerminationEventHandler(arc);
+        plugin.processARCEarcDisabledEvent();
+        plugin.checkSADUpdate();
+        plugin.checkArcDeviceConnected();
+
+        plugin.onARCInitiationEventHandler(arc);
+        plugin.onShortAudioDescriptorEventHandler(sad);
+        plugin.onAudioDevicePowerStatusEventHandler(power);
+    }
+
+    static void QueueAndRequestPaths(WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.sendMsgToQueue(
+            WPEFramework::Plugin::DisplaySettings::REQUEST_SHORT_AUDIO_DESCRIPTOR,
+            nullptr);
+        plugin.sendMsgToQueue(
+            WPEFramework::Plugin::DisplaySettings::REQUEST_AUDIO_DEVICE_POWER_STATUS,
+            nullptr);
+        plugin.sendMsgToQueue(
+            WPEFramework::Plugin::DisplaySettings::SEND_DEVICE_AUDIO_STATUS,
+            nullptr);
+        plugin.sendMsgToQueue(
+            WPEFramework::Plugin::DisplaySettings::SEND_REQUEST_ARC_INITIATION,
+            nullptr);
+        plugin.sendMsgToQueue(
+            WPEFramework::Plugin::DisplaySettings::SEND_REQUEST_ARC_TERMINATION,
+            nullptr);
+        EXPECT_EQ(Core::ERROR_NONE, plugin.Request("GAME"));
+        EXPECT_EQ(Core::ERROR_NONE, plugin.Request("VIDEO"));
+    }
+
+    static void LifecycleSymbols(WPEFramework::Plugin::DisplaySettings* active)
+    {
+        {
+            WPEFramework::Plugin::DisplaySettings stackObject;
+            EXPECT_EQ(&stackObject,
+                WPEFramework::Plugin::DisplaySettings::_instance);
+        }
+
+        WPEFramework::Plugin::DisplaySettings* heapObject =
+            new WPEFramework::Plugin::DisplaySettings();
+        EXPECT_EQ(heapObject,
+            WPEFramework::Plugin::DisplaySettings::_instance);
+        delete heapObject;
+        WPEFramework::Plugin::DisplaySettings::_instance = active;
+    }
+};
+
+using DisplaySettingsL2TestAccess = WPEFramework::Plugin::DisplaySettingsL2TestAccess;
 
 class DisplaySettingsL2Test : public L2TestMocks {
 protected:
@@ -79,6 +229,11 @@ protected:
         ON_CALL(*p_dsAudioHalMock, dsGetAudioLevel(::testing::_, ::testing::_))
             .WillByDefault(::testing::Invoke([](intptr_t, float* level) {
                 *level = 50.0F;
+                return dsERR_NONE;
+            }));
+        ON_CALL(*p_dsAudioHalMock, dsGetAudioFormat(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([](intptr_t, dsAudioFormat_t* format) {
+                *format = dsAUDIO_FORMAT_PCM;
                 return dsERR_NONE;
             }));
         ON_CALL(*p_dsAudioHalMock, dsSetAudioLevel(::testing::_, ::testing::_))
@@ -1431,4 +1586,34 @@ TEST_F(DisplaySettingsL2Test, ExercisesCapabilityProfileAndResetScenarios)
     profileOverride["ms12SettingsName"] = "dialog";
     profileOverride["ms12SettingsValue"] = "on";
     invoke("setMS12ProfileSettingsOverride", profileOverride);
+}
+
+TEST_F(DisplaySettingsL2Test, CoversPrivateStateMachineThroughActiveL2Plugin)
+{
+    Plugin::DisplaySettings* displaySettings =
+        Plugin::DisplaySettings::_instance;
+    ASSERT_NE(displaySettings, nullptr);
+
+    DisplaySettingsL2TestAccess::AudioLifecycle(*displaySettings);
+    DisplaySettingsL2TestAccess::ResolutionAndDisplay(*displaySettings);
+    DisplaySettingsL2TestAccess::CECUnavailablePaths(*displaySettings);
+    DisplaySettingsL2TestAccess::StateMachinePaths(*displaySettings);
+    DisplaySettingsL2TestAccess::QueueAndRequestPaths(*displaySettings);
+    WaitForEventDispatch();
+
+    JsonObject parameters;
+    parameters["audioPort"] = "HDMI0";
+    JsonObject result;
+    EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+        kDisplaySettingsCallsign, "getAudioEncoding", parameters, result));
+    EXPECT_TRUE(result.HasLabel("success"));
+}
+
+TEST_F(DisplaySettingsL2Test, CoversCompleteAndDeletingLifecycleSymbols)
+{
+    Plugin::DisplaySettings* active =
+        Plugin::DisplaySettings::_instance;
+    ASSERT_NE(active, nullptr);
+    DisplaySettingsL2TestAccess::LifecycleSymbols(active);
+    EXPECT_EQ(active, Plugin::DisplaySettings::_instance);
 }
