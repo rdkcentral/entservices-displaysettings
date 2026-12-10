@@ -1593,3 +1593,69 @@ TEST_F(DisplaySettingsL2Test, CoversPrivateStateMachineThroughActiveL2Plugin)
         kDisplaySettingsCallsign, "getAudioEncoding", parameters, result));
     EXPECT_TRUE(result.HasLabel("success"));
 }
+
+TEST_F(DisplaySettingsL2Test, CoversHalFailuresDisconnectedPortsAndBoundaries)
+{
+    ON_CALL(*p_dsVideoPortHalMock, dsIsDisplayConnected(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke([](intptr_t, bool* connected) {
+            *connected = false;
+            return dsERR_NONE;
+        }));
+    ON_CALL(*p_dsAudioHalMock, dsGetAudioLevel(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsIsAudioMute(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsVideoPortHalMock, dsGetTVHDRCapabilities(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsDisplayHalMock, dsGetDisplayAspectRatio(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+
+    const auto invoke = [this](const char* method, const char* field,
+                               const char* value) {
+        JsonObject parameters;
+        if (field != nullptr) {
+            parameters[field] = value;
+        }
+        parameters["audioPort"] = "HDMI0";
+        parameters["videoDisplay"] = "HDMI0";
+        parameters["videoPort"] = "HDMI0";
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result));
+    };
+
+    const std::vector<const char*> methods = {
+        "getVolumeLevel",
+        "getMuted",
+        "getCurrentResolution",
+        "getSupportedResolutions",
+        "getSupportedTvResolutions",
+        "getActiveInput",
+        "getTvHDRSupport",
+        "getTVHDRCapabilities",
+        "getDisplayAspectRatio",
+        "getCurrentOutputSettings",
+        "readEDID",
+        "readHostEDID",
+    };
+    for (const char* method : methods) {
+        SCOPED_TRACE(method);
+        invoke(method, nullptr, nullptr);
+    }
+
+    const std::vector<std::pair<const char*, std::pair<const char*, const char*>>> invalid = {
+        {"setVolumeLevel", {"volumeLevel", "101"}},
+        {"setGain", {"gain", "99999"}},
+        {"setDRCMode", {"DRCMode", "9"}},
+        {"setVolumeLeveller", {"level", "11"}},
+        {"setSurroundVirtualizer", {"boost", "97"}},
+        {"setMS12AudioCompression", {"compresionLevel", "11"}},
+        {"setDialogEnhancement", {"enhancerlevel", "17"}},
+        {"setAudioDelay", {"audioDelay", "-1"}},
+        {"setPreferredColorDepth", {"colorDepth", "16"}},
+    };
+    for (const auto& call : invalid) {
+        SCOPED_TRACE(call.first);
+        invoke(call.first, call.second.first, call.second.second);
+    }
+}
