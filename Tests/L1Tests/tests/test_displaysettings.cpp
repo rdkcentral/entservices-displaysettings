@@ -257,11 +257,19 @@ public:
             static_cast<uint32_t>(DisplayApi::DS_DISPLAY_EVENT_CONNECTED));
         plugin.OnDSDisplayRxSense(
             static_cast<uint32_t>(DisplayApi::DS_DISPLAY_RXSENSE_ON));
+        plugin.OnDSDisplayRxSense(
+            static_cast<uint32_t>(DisplayApi::DS_DISPLAY_RXSENSE_OFF));
+        plugin.connectedVideoDisplaysUpdated(0);
+        plugin.connectedVideoDisplaysUpdated(1);
     }
 
     static void InitializeHdmiCecClient(WPEFramework::Plugin::DisplaySettings& plugin)
     {
+        const string previousClientCount = std::to_string(
+            plugin.m_clientRegisteredEventNames.size());
         plugin.getHdmiCecSinkPlugin();
+        EXPECT_EQ(previousClientCount,
+                  std::to_string(plugin.m_clientRegisteredEventNames.size()));
         EXPECT_EQ(Core::ERROR_UNAVAILABLE,
                   plugin.subscribeForHdmiCecSinkEvent("unsupportedEvent"));
     }
@@ -1370,6 +1378,31 @@ TEST_F(DisplaySettingsAudioTest, AsyncCecWrappersDrainBeforeFixtureTeardown)
         return DisplaySettingsL1TestAccess::AudioDevicePowerState(*plugin)
             == Plugin::DisplaySettings::AUDIO_DEVICE_POWER_STATE_STANDBY;
     }, std::chrono::milliseconds(1000)));
+}
+
+TEST_F(DisplaySettingsAudioTest, FinalUncoveredInternalPathsAreReachable)
+{
+    InitPlugin();
+
+    Call("getVideoCodecInfo", "{\"codec\":\"invalid-codec\"}");
+    Call("getVideoCodecInfo", "{\"codec\":\"H264\"}");
+    Call("getVideoCodecInfo", "{\"codec\":\"HEVC\"}");
+    Call("getVideoCodecInfo", "{\"codec\":\"MPEG4-Part10\"}");
+    Call("getVideoCodecInfo", "{\"codec\":\"MPEG2\"}");
+
+    ASSERT_NE(displayNotification, nullptr);
+    displayNotification->OnDisplayRxSense(
+        DisplayApi::DS_DISPLAY_RXSENSE_ON);
+    displayNotification->OnDisplayRxSense(
+        DisplayApi::DS_DISPLAY_RXSENSE_OFF);
+    ASSERT_NE(displayHotPlugNotification, nullptr);
+    displayHotPlugNotification->OnDisplayHDMIHotPlug(
+        DisplayApi::DS_DISPLAY_EVENT_CONNECTED);
+    displayHotPlugNotification->OnDisplayHDMIHotPlug(
+        DisplayApi::DS_DISPLAY_EVENT_DISCONNECTED);
+
+    DisplaySettingsL1TestAccess::InitializeHdmiCecClient(*plugin);
+    DisplaySettingsL1TestAccess::RegisterDsEvents(*plugin);
 }
 
 // ===========================================================================
