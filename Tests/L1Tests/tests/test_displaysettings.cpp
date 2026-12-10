@@ -132,11 +132,6 @@ public:
         plugin.processARCInitiationEvent(parameters);
     }
 
-    static void ArcInitiationEvent(WPEFramework::Plugin::DisplaySettings& plugin, const JsonObject& parameters)
-    {
-        plugin.onARCInitiationEventHandler(parameters);
-    }
-
     static void ArcTermination(WPEFramework::Plugin::DisplaySettings& plugin, const JsonObject& parameters)
     {
         plugin.onARCTerminationEventHandler(parameters);
@@ -145,11 +140,6 @@ public:
     static void ShortAudioDescriptor(WPEFramework::Plugin::DisplaySettings& plugin, const JsonObject& parameters)
     {
         plugin.processShortAudioDescriptorEvent(parameters);
-    }
-
-    static void ShortAudioDescriptorEvent(WPEFramework::Plugin::DisplaySettings& plugin, const JsonObject& parameters)
-    {
-        plugin.onShortAudioDescriptorEventHandler(parameters);
     }
 
     static void SystemAudioMode(WPEFramework::Plugin::DisplaySettings& plugin, const JsonObject& parameters)
@@ -170,11 +160,6 @@ public:
     static void AudioDevicePower(WPEFramework::Plugin::DisplaySettings& plugin, const JsonObject& parameters)
     {
         plugin.processAudioDevicePowerStatusEvent(parameters);
-    }
-
-    static void AudioDevicePowerEvent(WPEFramework::Plugin::DisplaySettings& plugin, const JsonObject& parameters)
-    {
-        plugin.onAudioDevicePowerStatusEventHandler(parameters);
     }
 
     static void CecEnabled(WPEFramework::Plugin::DisplaySettings& plugin, const JsonObject& parameters)
@@ -295,6 +280,11 @@ public:
     static void SetSubscribed(WPEFramework::Plugin::DisplaySettings& plugin, bool value)
     {
         plugin.m_subscribed = value;
+    }
+
+    static void SetSystemAudioModeReady(WPEFramework::Plugin::DisplaySettings& plugin, bool value)
+    {
+        plugin.m_systemAudioMode_Power_RequestedAndReceived = value;
     }
 
     static void SetSadState(WPEFramework::Plugin::DisplaySettings& plugin, int value)
@@ -817,8 +807,10 @@ TEST_F(DisplaySettingsAudioTest, ArcInitiationCoversMissingFailureAndSuccessPath
 
     JsonObject parameters;
     DisplaySettingsL1TestAccess::ProcessArcInitiation(*plugin, parameters);
-    DisplaySettingsL1TestAccess::ArcInitiationEvent(*plugin, parameters);
 
+    DisplaySettingsL1TestAccess::SetSystemAudioModeReady(*plugin, true);
+    DisplaySettingsL1TestAccess::SetSadState(
+        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UNKNOWN);
     parameters["status"] = "failure";
     DisplaySettingsL1TestAccess::ProcessArcInitiation(*plugin, parameters);
 
@@ -871,7 +863,6 @@ TEST_F(DisplaySettingsAudioTest, ShortAudioDescriptorCoversInvalidAndReceivedPat
 
     JsonObject parameters;
     DisplaySettingsL1TestAccess::ShortAudioDescriptor(*plugin, parameters);
-    DisplaySettingsL1TestAccess::ShortAudioDescriptorEvent(*plugin, parameters);
 
     DisplaySettingsL1TestAccess::SetSadState(
         *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
@@ -947,7 +938,6 @@ TEST_F(DisplaySettingsAudioTest, AudioDeviceEventsCoverConnectionAndPowerStates)
     JsonObject power;
     power["powerStatus"] = "invalid";
     DisplaySettingsL1TestAccess::AudioDevicePower(*plugin, power);
-    DisplaySettingsL1TestAccess::AudioDevicePowerEvent(*plugin, power);
     for (const char* status : {"0", "1", "2"}) {
         power["powerStatus"] = status;
         DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, false);
