@@ -164,18 +164,23 @@ public:
 
     static void HeaderDelegatePaths(WPEFramework::Plugin::DisplaySettings& plugin)
     {
-        (void)plugin.QueryInterface(Exchange::IDeviceOptimizeStateActivator::ID);
-        (void)plugin._DSAudioNotification->QueryInterface(0);
-        (void)plugin._DSHDMIInNotification->QueryInterface(0);
-        (void)plugin._DSDisplayNotification->QueryInterface(0);
-        (void)plugin._DSDisplayHotPlugNotification->QueryInterface(0);
-        (void)plugin._DSVideoPortNotification->QueryInterface(0);
-        (void)plugin._DSVideoDeviceNotification->QueryInterface(0);
+        auto* optimizer =
+            static_cast<Exchange::IDeviceOptimizeStateActivator*>(
+                plugin.QueryInterface(Exchange::IDeviceOptimizeStateActivator::ID));
+        ASSERT_NE(optimizer, nullptr);
+        optimizer->Release();
 
-        plugin._DSVideoPortNotification->OnHDCPStatusChange(
+        (void)(&plugin._DSAudioNotification)->QueryInterface(0);
+        (void)(&plugin._DSHDMIInNotification)->QueryInterface(0);
+        (void)(&plugin._DSDisplayNotification)->QueryInterface(0);
+        (void)(&plugin._DSDisplayHotPlugNotification)->QueryInterface(0);
+        (void)(&plugin._DSVideoPortNotification)->QueryInterface(0);
+        (void)(&plugin._DSVideoDeviceNotification)->QueryInterface(0);
+
+        (&plugin._DSVideoPortNotification)->OnHDCPStatusChange(
             static_cast<Exchange::IDeviceSettingsVideoPort::HDCPStatus>(0));
-        plugin._DSVideoDeviceNotification->OnDisplayFrameratePreChange("");
-        plugin._DSVideoDeviceNotification->OnDisplayFrameratePostChange("");
+        (&plugin._DSVideoDeviceNotification)->OnDisplayFrameratePreChange("");
+        (&plugin._DSVideoDeviceNotification)->OnDisplayFrameratePostChange("");
 
         auto* power = plugin._pwrMgrNotification.baseInterface<
             Exchange::IPowerManager::IModeChangedNotification>();

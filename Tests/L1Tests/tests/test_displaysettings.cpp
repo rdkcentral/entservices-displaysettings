@@ -1459,8 +1459,11 @@ TEST_F(DisplaySettingsAudioTest, HeaderDelegatesCoverInterfaceAndNoopCallbacks)
     ASSERT_NE(videoPortNotification, nullptr);
     ASSERT_NE(videoDeviceNotification, nullptr);
 
-    EXPECT_EQ(nullptr,
-        plugin->QueryInterface(Exchange::IDeviceOptimizeStateActivator::ID));
+    auto* optimizer =
+        static_cast<Exchange::IDeviceOptimizeStateActivator*>(
+            plugin->QueryInterface(Exchange::IDeviceOptimizeStateActivator::ID));
+    ASSERT_NE(optimizer, nullptr);
+    optimizer->Release();
 
     DisplaySettingsL1TestAccess::QueryNotification(*audioNotification);
     DisplaySettingsL1TestAccess::QueryNotification(*hdmiInNotification);
