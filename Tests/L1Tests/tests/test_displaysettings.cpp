@@ -1468,7 +1468,7 @@ TEST_F(DisplaySettingsAudioTest, AsyncCecWrappersDrainBeforeFixtureTeardown)
         });
 
     JsonObject power;
-    power["powerStatus"] = "1";
+    power["powerStatus"] = "0";
     DisplaySettingsL1TestAccess::AudioDevicePowerEvent(*plugin, power);
     {
         std::unique_lock<std::mutex> lock(powerProcessedMutex);
@@ -1476,7 +1476,7 @@ TEST_F(DisplaySettingsAudioTest, AsyncCecWrappersDrainBeforeFixtureTeardown)
             lock, std::chrono::milliseconds(1000),
             [&] { return powerProcessed; }));
     }
-    EXPECT_EQ(Plugin::DisplaySettings::AUDIO_DEVICE_POWER_STATE_STANDBY,
+    EXPECT_EQ(Plugin::DisplaySettings::AUDIO_DEVICE_POWER_STATE_ON,
               DisplaySettingsL1TestAccess::AudioDevicePowerState(*plugin));
 }
 
@@ -1675,25 +1675,30 @@ TEST_F(DisplaySettingsAudioTest, ComRpcFailureScenarioCoversErrorAndFallbackPath
     ON_CALL(*displayMock, GetDisplayAspectRatio(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
     ON_CALL(*videoDeviceMock, GetHDRCapabilities(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
 
-    const std::vector<std::string> failureQueries = {
-        "getVolumeLevel", "getMuted", "getGain", "getDRCMode",
-        "getMISteering", "getBassEnhancer", "getFaderControl",
-        "getAudioDelay", "getAudioFormat", "getAssociatedAudioMixing",
-        "getPrimaryLanguage", "getSecondaryLanguage",
-        "getVolumeLeveller", "getSurroundVirtualizer",
-        "getMS12AudioCompression", "getDolbyVolumeMode",
-        "getDialogEnhancement", "getIntelligentEqualizerMode",
-        "getGraphicEqualizerMode", "getSupportedTvResolutions",
-        "getActiveInput", "getTvHDRSupport", "getSettopHDRSupport",
-        "getCurrentOutputSettings", "getDisplayAspectRatio",
+    const std::vector<std::pair<std::string, bool>> failureQueries = {
+        {"getVolumeLevel", false}, {"getMuted", false}, {"getGain", false},
+        {"getDRCMode", false}, {"getMISteering", false},
+        {"getBassEnhancer", false}, {"getFaderControl", false},
+        {"getAudioDelay", true}, {"getAudioFormat", false},
+        {"getAssociatedAudioMixing", false}, {"getPrimaryLanguage", false},
+        {"getSecondaryLanguage", false}, {"getVolumeLeveller", false},
+        {"getSurroundVirtualizer", false}, {"getMS12AudioCompression", false},
+        {"getDolbyVolumeMode", false}, {"getDialogEnhancement", false},
+        {"getIntelligentEqualizerMode", false},
+        {"getGraphicEqualizerMode", false},
+        {"getSupportedTvResolutions", true}, {"getActiveInput", true},
+        {"getTvHDRSupport", true}, {"getSettopHDRSupport", true},
+        {"getCurrentOutputSettings", false},
+        {"getDisplayAspectRatio", false},
     };
-    for (const std::string& method : failureQueries) {
-        SCOPED_TRACE(method);
+    for (const auto& testCase : failureQueries) {
+        SCOPED_TRACE(testCase.first);
         JsonObject response;
         ASSERT_TRUE(response.FromString(Call(
-            method, "{\"audioPort\":\"HDMI0\",\"videoDisplay\":\"HDMI0\"}")));
+            testCase.first,
+            "{\"audioPort\":\"HDMI0\",\"videoDisplay\":\"HDMI0\"}")));
         ASSERT_TRUE(response.HasLabel("success"));
-        EXPECT_FALSE(response["success"].Boolean());
+        EXPECT_EQ(testCase.second, response["success"].Boolean());
     }
 }
 

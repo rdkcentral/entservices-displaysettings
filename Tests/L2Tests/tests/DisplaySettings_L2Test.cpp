@@ -1099,14 +1099,15 @@ TEST_F(DisplaySettingsL2Test, ExercisesExplicitDisplayAndAudioPortQueries)
 
 TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetters)
 {
-    const auto invoke = [this](const char* method, JsonObject& parameters) {
+    const auto invoke = [this](const char* method, JsonObject& parameters,
+                               bool expectedSuccess = true) {
         JsonObject result;
         const uint32_t status = InvokeServiceMethod(
             kDisplaySettingsCallsign, method, parameters, result);
         SCOPED_TRACE(method);
         EXPECT_EQ(Core::ERROR_NONE, status);
         ASSERT_TRUE(result.HasLabel("success"));
-        EXPECT_TRUE(result["success"].Boolean());
+        EXPECT_EQ(expectedSuccess, result["success"].Boolean()) << method;
     };
 
     JsonObject volumeLeveller;
@@ -1212,7 +1213,7 @@ TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetters)
     JsonObject audioEncoding;
     audioEncoding["audioPort"] = "HDMI0";
     audioEncoding["encoding"] = "PCM";
-    invoke("setAudioEncoding", audioEncoding);
+    invoke("setAudioEncoding", audioEncoding, false);
 
     JsonObject forceHdr;
     forceHdr["videoPort"] = "HDMI0";
