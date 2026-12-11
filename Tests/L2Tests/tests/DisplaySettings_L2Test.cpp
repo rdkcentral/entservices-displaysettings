@@ -202,6 +202,9 @@ protected:
     dsAudioFormatUpdateCB_t m_audioFormatUpdateCB = nullptr;
     dsAtmosCapsChangeCB_t m_atmosCapabilityCB = nullptr;
     dsDisplayEventCallback_t m_displayEventCB = nullptr;
+    dsHdmiInConnectCB_t m_hdmiInConnectCB = nullptr;
+    dsRegisterFrameratePreChangeCB_t m_frameRatePreCB = nullptr;
+    dsRegisterFrameratePostChangeCB_t m_frameRatePostCB = nullptr;
 
     void ConfigureDeviceSettingsHal()
     {
@@ -297,6 +300,26 @@ protected:
             .WillByDefault(::testing::Invoke(
                 [&](intptr_t, dsDisplayEventCallback_t callback) {
                     m_displayEventCB = callback;
+                    return dsERR_NONE;
+                }));
+        ON_CALL(*p_dsHdmiInHalMock, dsHdmiInRegisterConnectCB(::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](dsHdmiInConnectCB_t callback) {
+                    m_hdmiInConnectCB = callback;
+                    return dsERR_NONE;
+                }));
+        ON_CALL(*p_dsVideoDeviceHalMock,
+                dsRegisterFrameratePreChangeCB(::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](dsRegisterFrameratePreChangeCB_t callback) {
+                    m_frameRatePreCB = callback;
+                    return dsERR_NONE;
+                }));
+        ON_CALL(*p_dsVideoDeviceHalMock,
+                dsRegisterFrameratePostChangeCB(::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [&](dsRegisterFrameratePostChangeCB_t callback) {
+                    m_frameRatePostCB = callback;
                     return dsERR_NONE;
                 }));
     }
@@ -1863,4 +1886,18 @@ TEST_F(DisplaySettingsL2Test, MissingPortAndDisconnectedDisplayMatrix)
         EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
             kDisplaySettingsCallsign, method, parameters, result));
     }
+}
+
+TEST_F(DisplaySettingsL2Test, ProducerCallbacksCoverInlineNotificationPaths)
+{
+    ASSERT_NE(m_hdmiInConnectCB, nullptr);
+    m_hdmiInConnectCB(dsHDMI_IN_PORT_0, true);
+    m_hdmiInConnectCB(dsHDMI_IN_PORT_0, false);
+
+    ASSERT_NE(m_frameRatePreCB, nullptr);
+    ASSERT_NE(m_frameRatePostCB, nullptr);
+    m_frameRatePreCB(0);
+    m_frameRatePostCB(0);
+
+    WaitForEventDispatch();
 }
