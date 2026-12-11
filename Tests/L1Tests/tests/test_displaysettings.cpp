@@ -265,9 +265,11 @@ public:
     }
 
     template <typename Notification>
-    static void QueryNotification(Notification& notification)
+    static void QueryNotification(Notification& notification, uint32_t id)
     {
-        (void)notification.QueryInterface(0);
+        void* queried = notification.QueryInterface(id);
+        ASSERT_NE(queried, nullptr);
+        static_cast<Core::IUnknown*>(queried)->Release();
     }
 
     static void PowerNotificationCallbacks(
@@ -383,11 +385,6 @@ public:
     static void SetSubscribed(WPEFramework::Plugin::DisplaySettings& plugin, bool value)
     {
         plugin.m_subscribed = value;
-    }
-
-    static void SetSystemAudioModeReady(WPEFramework::Plugin::DisplaySettings& plugin, bool value)
-    {
-        plugin.m_systemAudioMode_Power_RequestedAndReceived = value;
     }
 
     static void SetSadState(WPEFramework::Plugin::DisplaySettings& plugin, int value)
@@ -964,7 +961,9 @@ TEST_F(DisplaySettingsAudioTest, ArcInitiationCoversMissingFailureAndSuccessPath
     JsonObject parameters;
     DisplaySettingsL1TestAccess::ProcessArcInitiation(*plugin, parameters);
 
-    DisplaySettingsL1TestAccess::SetSystemAudioModeReady(*plugin, true);
+    JsonObject systemAudioMode;
+    systemAudioMode["audioMode"] = "On";
+    DisplaySettingsL1TestAccess::SystemAudioMode(*plugin, systemAudioMode);
     DisplaySettingsL1TestAccess::SetSadState(
         *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UNKNOWN);
     parameters["status"] = "failure";
@@ -1174,16 +1173,17 @@ TEST_F(DisplaySettingsAudioTest, AudioEncodingCoversAllStringMappings)
 {
     InitPlugin();
 
-    const std::vector<Audio::AudioEncoding> encodings = {
-        Audio::AudioEncoding::AUDIO_ENCODING_NONE,
-        Audio::AudioEncoding::AUDIO_ENCODING_DISPLAY,
-        Audio::AudioEncoding::AUDIO_ENCODING_PCM,
-        Audio::AudioEncoding::AUDIO_ENCODING_AC3,
-        Audio::AudioEncoding::AUDIO_ENCODING_EAC3,
-        static_cast<Audio::AudioEncoding>(99),
+    const std::vector<std::pair<Audio::AudioEncoding, std::string>> encodings = {
+        {Audio::AudioEncoding::AUDIO_ENCODING_NONE, "NONE"},
+        {Audio::AudioEncoding::AUDIO_ENCODING_DISPLAY, "DISPLAY"},
+        {Audio::AudioEncoding::AUDIO_ENCODING_PCM, "PCM"},
+        {Audio::AudioEncoding::AUDIO_ENCODING_AC3, "AC3"},
+        {Audio::AudioEncoding::AUDIO_ENCODING_EAC3, "EAC3"},
+        {static_cast<Audio::AudioEncoding>(99), "UNKNOWN"},
     };
 
-    for (const Audio::AudioEncoding encoding : encodings) {
+    for (const auto& entry : encodings) {
+        const Audio::AudioEncoding encoding = entry.first;
         EXPECT_CALL(*audioMock, GetAudioEncoding(kHdmiHandle, _))
             .WillOnce(DoAll(SetArgReferee<1>(encoding), Return(Core::ERROR_NONE)));
         const std::string response = Call(
@@ -1191,6 +1191,8 @@ TEST_F(DisplaySettingsAudioTest, AudioEncodingCoversAllStringMappings)
         JsonObject json;
         EXPECT_TRUE(json.FromString(response));
         EXPECT_TRUE(json["success"].Boolean());
+        EXPECT_EQ(entry.second, json["encoding"].String());
+        EXPECT_EQ(static_cast<int>(encoding), json["encodingId"].Number());
     }
 }
 
@@ -1369,7 +1371,7 @@ TEST_F(DisplaySettingsAudioTest, VideoControlScenarioCoversQueriesAndSetters)
         {"setZoomSetting", "{\"videoDisplay\":\"HDMI0\",\"zoomSetting\":\"None\"}"},
         {"setForceHDRMode", "{\"videoPort\":\"HDMI0\",\"hdr_mode\":\"HDR10\"}"},
         {"setCurrentResolution", "{\"videoDisplay\":\"HDMI0\",\"resolution\":\"1080p\",\"persist\":false,\"ignoreEdid\":true}"},
-        {"setPreferredColorDepth", "{\"videoDisplay\":\"HDMI0\",\"colorDepth\":\"10\"}"},
+        {"setPreferredColorDepth", "{\"videoDisplay\":\"HDMI0\",\"colorDepth\":\"10 Bit\"}"},
         {"setScartParameter", "{}"},
     };
     for (const auto& call : updates) {
@@ -1418,7 +1420,9 @@ TEST_F(DisplaySettingsAudioTest, AsyncCecWrappersDrainBeforeFixtureTeardown)
 {
     InitPlugin();
 
-    DisplaySettingsL1TestAccess::SetSystemAudioModeReady(*plugin, true);
+    JsonObject systemAudioMode;
+    systemAudioMode["audioMode"] = "On";
+    DisplaySettingsL1TestAccess::SystemAudioMode(*plugin, systemAudioMode);
     DisplaySettingsL1TestAccess::SetArcState(
         *plugin, Plugin::DisplaySettings::ARC_STATE_ARC_TERMINATED);
     DisplaySettingsL1TestAccess::SetSadState(
@@ -1449,13 +1453,31 @@ TEST_F(DisplaySettingsAudioTest, AsyncCecWrappersDrainBeforeFixtureTeardown)
             == Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED;
     }, std::chrono::milliseconds(1000)));
 
+    std::mutex powerProcessedMutex;
+    std::condition_variable powerProcessedCv;
+    bool powerProcessed = false;
+    ON_CALL(*audioMock, GetSupportedARCTypes(_, _))
+        .WillByDefault([&](const int32_t, int32_t& types) {
+            types = 0;
+            {
+                std::lock_guard<std::mutex> lock(powerProcessedMutex);
+                powerProcessed = true;
+            }
+            powerProcessedCv.notify_all();
+            return Core::ERROR_NONE;
+        });
+
     JsonObject power;
     power["powerStatus"] = "1";
     DisplaySettingsL1TestAccess::AudioDevicePowerEvent(*plugin, power);
-    ASSERT_TRUE(WaitUntil([this] {
-        return DisplaySettingsL1TestAccess::AudioDevicePowerState(*plugin)
-            == Plugin::DisplaySettings::AUDIO_DEVICE_POWER_STATE_STANDBY;
-    }, std::chrono::milliseconds(1000)));
+    {
+        std::unique_lock<std::mutex> lock(powerProcessedMutex);
+        ASSERT_TRUE(powerProcessedCv.wait_for(
+            lock, std::chrono::milliseconds(1000),
+            [&] { return powerProcessed; }));
+    }
+    EXPECT_EQ(Plugin::DisplaySettings::AUDIO_DEVICE_POWER_STATE_STANDBY,
+              DisplaySettingsL1TestAccess::AudioDevicePowerState(*plugin));
 }
 
 TEST_F(DisplaySettingsAudioTest, FinalUncoveredInternalPathsAreReachable)
@@ -1499,12 +1521,19 @@ TEST_F(DisplaySettingsAudioTest, HeaderDelegatesCoverInterfaceAndNoopCallbacks)
     ASSERT_NE(optimizer, nullptr);
     optimizer->Release();
 
-    DisplaySettingsL1TestAccess::QueryNotification(*audioNotification);
-    DisplaySettingsL1TestAccess::QueryNotification(*hdmiInNotification);
-    DisplaySettingsL1TestAccess::QueryNotification(*displayNotification);
-    DisplaySettingsL1TestAccess::QueryNotification(*displayHotPlugNotification);
-    DisplaySettingsL1TestAccess::QueryNotification(*videoPortNotification);
-    DisplaySettingsL1TestAccess::QueryNotification(*videoDeviceNotification);
+    DisplaySettingsL1TestAccess::QueryNotification(
+        *audioNotification, Audio::INotification::ID);
+    DisplaySettingsL1TestAccess::QueryNotification(
+        *hdmiInNotification, HdmiInApi::INotification::ID);
+    DisplaySettingsL1TestAccess::QueryNotification(
+        *displayNotification, DisplayApi::INotification::ID);
+    DisplaySettingsL1TestAccess::QueryNotification(
+        *displayHotPlugNotification,
+        DisplayApi::IDisplayHDMIHotPlugNotification::ID);
+    DisplaySettingsL1TestAccess::QueryNotification(
+        *videoPortNotification, VideoPortApi::INotification::ID);
+    DisplaySettingsL1TestAccess::QueryNotification(
+        *videoDeviceNotification, VideoDevice::INotification::ID);
 
     videoPortNotification->OnHDCPStatusChange(
         static_cast<VideoPortApi::HDCPStatus>(0));
@@ -1520,7 +1549,10 @@ TEST_F(DisplaySettingsAudioTest, HeaderDelegatesCoverInterfaceAndNoopCallbacks)
 
 TEST_F(DisplaySettingsAudioTest, ModuleExportsAreAvailableFromDisplaySettingsLibrary)
 {
-    void* module = dlopen("libWPEFrameworkDisplaySettings.so", RTLD_LAZY | RTLD_LOCAL);
+#ifndef DISPLAYSETTINGS_LIBRARY
+#error DISPLAYSETTINGS_LIBRARY is required for module metadata coverage
+#endif
+    void* module = dlopen(DISPLAYSETTINGS_LIBRARY, RTLD_LAZY | RTLD_LOCAL);
     ASSERT_NE(module, nullptr) << dlerror();
 
     using BuildRefFunction = const char* (*)();
@@ -1569,17 +1601,28 @@ TEST_F(DisplaySettingsAudioTest, InvalidPortAndBoundaryScenarioCoversEarlyReturn
     };
     for (const auto& call : invalidCalls) {
         SCOPED_TRACE(call.first);
-        Call(call.first, call.second);
+        JsonObject response;
+        ASSERT_TRUE(response.FromString(Call(call.first, call.second)));
+        ASSERT_TRUE(response.HasLabel("success"));
+        EXPECT_FALSE(response["success"].Boolean());
     }
 
-    CallV2("setVolumeLeveller",
-           "{\"audioPort\":\"HDMI0\",\"mode\":\"9\",\"level\":\"6\"}");
-    CallV2("setVolumeLeveller",
-           "{\"audioPort\":\"HDMI0\",\"mode\":\"1\",\"level\":\"99\"}");
-    CallV2("setSurroundVirtualizer",
-           "{\"audioPort\":\"HDMI0\",\"mode\":\"9\",\"boost\":\"12\"}");
-    CallV2("setSurroundVirtualizer",
-           "{\"audioPort\":\"HDMI0\",\"mode\":\"1\",\"boost\":\"999\"}");
+    const std::vector<std::pair<std::string, std::string>> invalidV2Calls = {
+        {"setVolumeLeveller",
+         "{\"audioPort\":\"HDMI0\",\"mode\":\"9\",\"level\":\"6\"}"},
+        {"setVolumeLeveller",
+         "{\"audioPort\":\"HDMI0\",\"mode\":\"1\",\"level\":\"99\"}"},
+        {"setSurroundVirtualizer",
+         "{\"audioPort\":\"HDMI0\",\"mode\":\"9\",\"boost\":\"12\"}"},
+        {"setSurroundVirtualizer",
+         "{\"audioPort\":\"HDMI0\",\"mode\":\"1\",\"boost\":\"999\"}"},
+    };
+    for (const auto& call : invalidV2Calls) {
+        JsonObject response;
+        ASSERT_TRUE(response.FromString(CallV2(call.first, call.second)));
+        ASSERT_TRUE(response.HasLabel("success"));
+        EXPECT_FALSE(response["success"].Boolean());
+    }
 
     const std::vector<std::string> missingPortMethods = {
         "getVolumeLevel", "getMuted", "getGain", "getDRCMode",
@@ -1646,12 +1689,29 @@ TEST_F(DisplaySettingsAudioTest, ComRpcFailureScenarioCoversErrorAndFallbackPath
     };
     for (const std::string& method : failureQueries) {
         SCOPED_TRACE(method);
-        Call(method, "{\"audioPort\":\"HDMI0\",\"videoDisplay\":\"HDMI0\"}");
+        JsonObject response;
+        ASSERT_TRUE(response.FromString(Call(
+            method, "{\"audioPort\":\"HDMI0\",\"videoDisplay\":\"HDMI0\"}")));
+        ASSERT_TRUE(response.HasLabel("success"));
+        EXPECT_FALSE(response["success"].Boolean());
     }
 }
 
 TEST_F(DisplaySettingsAudioTest, ArcRoutingStateMatrixCoversEnableAndDisablePaths)
 {
+    std::mutex initMutex;
+    std::condition_variable initCv;
+    bool initCompleted = false;
+    ON_CALL(*audioMock, GetAudioEnablePersist(kArcHandle, _, _))
+        .WillByDefault([&](const int32_t, bool& enabled, std::string&) {
+            enabled = true;
+            {
+                std::lock_guard<std::mutex> lock(initMutex);
+                initCompleted = true;
+            }
+            initCv.notify_all();
+            return Core::ERROR_NONE;
+        });
     ON_CALL(*powerMock, GetPowerState(_, _))
         .WillByDefault([this](Exchange::IPowerManager::PowerState& current,
                               Exchange::IPowerManager::PowerState& previous) {
@@ -1671,6 +1731,11 @@ TEST_F(DisplaySettingsAudioTest, ArcRoutingStateMatrixCoversEnableAndDisablePath
             SetArgReferee<1>(Audio::AUDIO_STEREO_PASSTHROUGH),
             Return(Core::ERROR_NONE)));
     InitPlugin();
+    {
+        std::unique_lock<std::mutex> lock(initMutex);
+        ASSERT_TRUE(initCv.wait_for(lock, std::chrono::milliseconds(1000),
+                                    [&] { return initCompleted; }));
+    }
 
     const auto setPort = [this](bool enabled) {
         Call("setEnableAudioPort",
@@ -1950,9 +2015,15 @@ TEST_F(DisplaySettingsAudioTest, AudioAndVideoHalFailureMatrix)
     ON_CALL(*audioMock, SetAudioFaderControl(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
     ON_CALL(*audioMock, SetAudioPrimaryLanguage(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
     ON_CALL(*audioMock, SetAudioSecondaryLanguage(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    auto expectFailure = [this](const char* method, const char* params) {
+        JsonObject response;
+        ASSERT_TRUE(response.FromString(Call(method, params)));
+        ASSERT_TRUE(response.HasLabel("success"));
+        EXPECT_FALSE(response["success"].Boolean()) << method;
+    };
     for (const auto& call : setters) {
         SCOPED_TRACE(call.first);
-        Call(call.first, call.second);
+        expectFailure(call.first, call.second);
     }
 
     ON_CALL(*videoPortMock, SetVideoPortResolution(_, _, _, _))
@@ -1965,15 +2036,15 @@ TEST_F(DisplaySettingsAudioTest, AudioAndVideoHalFailureMatrix)
         .WillByDefault(Return(Core::ERROR_GENERAL));
     ON_CALL(*videoDeviceMock, SetVideoDeviceDFC(_, _))
         .WillByDefault(Return(Core::ERROR_GENERAL));
-    Call("setCurrentResolution",
+    expectFailure("setCurrentResolution",
          "{\"videoDisplay\":\"HDMI0\",\"resolution\":\"1080p\",\"persist\":false,\"ignoreEdid\":true}");
-    Call("setEnableVideoPort",
+    expectFailure("setEnableVideoPort",
          "{\"videoDisplay\":\"HDMI0\",\"enable\":true}");
-    Call("setPreferredColorDepth",
-         "{\"videoDisplay\":\"HDMI0\",\"colorDepth\":\"10\"}");
-    Call("setForceHDRMode",
+    expectFailure("setPreferredColorDepth",
+         "{\"videoDisplay\":\"HDMI0\",\"colorDepth\":\"10 Bit\"}");
+    expectFailure("setForceHDRMode",
          "{\"videoPort\":\"HDMI0\",\"hdr_mode\":\"HDR10\"}");
-    Call("setZoomSetting",
+    expectFailure("setZoomSetting",
          "{\"videoDisplay\":\"HDMI0\",\"zoomSetting\":\"Full\"}");
 }
 

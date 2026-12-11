@@ -138,7 +138,7 @@ jobs:
         with:
           repository: rdkcentral/entservices-displaysettings
           path: entservices-displaysettings
-          ref: topic/RDKEMW-27137_final
+          ref: develop
 
       - name: Checkout googletest
         uses: actions/checkout@v3

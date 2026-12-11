@@ -170,12 +170,23 @@ public:
         ASSERT_NE(optimizer, nullptr);
         optimizer->Release();
 
-        (void)(&plugin._DSAudioNotification)->QueryInterface(0);
-        (void)(&plugin._DSHDMIInNotification)->QueryInterface(0);
-        (void)(&plugin._DSDisplayNotification)->QueryInterface(0);
-        (void)(&plugin._DSDisplayHotPlugNotification)->QueryInterface(0);
-        (void)(&plugin._DSVideoPortNotification)->QueryInterface(0);
-        (void)(&plugin._DSVideoDeviceNotification)->QueryInterface(0);
+        auto checkInterface = [](auto* notification, uint32_t id) {
+            void* queried = notification->QueryInterface(id);
+            ASSERT_NE(queried, nullptr);
+            static_cast<Core::IUnknown*>(queried)->Release();
+        };
+        checkInterface(&plugin._DSAudioNotification,
+            Exchange::IDeviceSettingsAudio::INotification::ID);
+        checkInterface(&plugin._DSHDMIInNotification,
+            Exchange::IDeviceSettingsHDMIIn::INotification::ID);
+        checkInterface(&plugin._DSDisplayNotification,
+            Exchange::IDeviceSettingsDisplay::INotification::ID);
+        checkInterface(&plugin._DSDisplayHotPlugNotification,
+            Exchange::IDeviceSettingsDisplay::IDisplayHDMIHotPlugNotification::ID);
+        checkInterface(&plugin._DSVideoPortNotification,
+            Exchange::IDeviceSettingsVideoPort::INotification::ID);
+        checkInterface(&plugin._DSVideoDeviceNotification,
+            Exchange::IDeviceSettingsVideoDevice::INotification::ID);
 
         (&plugin._DSVideoPortNotification)->OnHDCPStatusChange(
             static_cast<Exchange::IDeviceSettingsVideoPort::HDCPStatus>(0));
@@ -185,7 +196,8 @@ public:
         auto* power = plugin._pwrMgrNotification.baseInterface<
             Exchange::IPowerManager::IModeChangedNotification>();
         ASSERT_NE(power, nullptr);
-        (void)power->QueryInterface(0);
+        checkInterface(power,
+            Exchange::IPowerManager::IModeChangedNotification::ID);
         power->OnPowerModeChanged(
             Exchange::IPowerManager::POWER_STATE_STANDBY,
             Exchange::IPowerManager::POWER_STATE_STANDBY);
@@ -979,7 +991,7 @@ TEST_F(DisplaySettingsL2Test, CoversRegisteredDisplaySettingsEndpoints)
         const uint32_t status = InvokeServiceMethod(
             kDisplaySettingsCallsign, endpoint, parameters, response);
 
-        EXPECT_NE(status, Core::ERROR_UNAVAILABLE) << endpoint;
+        EXPECT_EQ(Core::ERROR_NONE, status) << endpoint;
     }
 }
 
@@ -1093,6 +1105,8 @@ TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetters)
             kDisplaySettingsCallsign, method, parameters, result);
         SCOPED_TRACE(method);
         EXPECT_EQ(Core::ERROR_NONE, status);
+        ASSERT_TRUE(result.HasLabel("success"));
+        EXPECT_TRUE(result["success"].Boolean());
     };
 
     JsonObject volumeLeveller;
@@ -1157,12 +1171,12 @@ TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetters)
 
     JsonObject intelligentEqualizer;
     intelligentEqualizer["audioPort"] = "HDMI0";
-    intelligentEqualizer["intelligentEqualizerMode"] = "off";
+    intelligentEqualizer["intelligentEqualizerMode"] = "0";
     invoke("setIntelligentEqualizerMode", intelligentEqualizer);
 
     JsonObject graphicEqualizer;
     graphicEqualizer["audioPort"] = "HDMI0";
-    graphicEqualizer["graphicEqualizerMode"] = "off";
+    graphicEqualizer["graphicEqualizerMode"] = "0";
     invoke("setGraphicEqualizerMode", graphicEqualizer);
 
     JsonObject profile;
@@ -1207,7 +1221,7 @@ TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetters)
 
     JsonObject colorDepth;
     colorDepth["videoDisplay"] = "HDMI0";
-    colorDepth["colorDepth"] = "8";
+    colorDepth["colorDepth"] = "8 Bit";
     invoke("setPreferredColorDepth", colorDepth);
 }
 
@@ -1552,25 +1566,44 @@ TEST_F(DisplaySettingsL2Test, ExercisesDisplayHotPlugCallback)
 
 TEST_F(DisplaySettingsL2Test, InitializesAudioPortsWhenDeviceSettingsActivatesWhilePowerIsOn)
 {
+    std::mutex initMutex;
+    std::condition_variable initCv;
+    bool initObserved = false;
+
     ON_CALL(*p_powerManagerHalMock, PLAT_API_GetPowerState(::testing::_))
         .WillByDefault(::testing::Invoke([](PWRMgr_PowerState_t* powerState) {
             *powerState = PWRMGR_POWERSTATE_ON;
             return PWRMGR_SUCCESS;
         }));
+    ON_CALL(*p_dsAudioHalMock, dsGetAudioPort(::testing::_, ::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke(
+            [&](dsAudioPortType_t, int, intptr_t* handle) {
+                *handle = 2;
+                {
+                    std::lock_guard<std::mutex> lock(initMutex);
+                    initObserved = true;
+                }
+                initCv.notify_all();
+                return dsERR_NONE;
+            }));
 
     DeactivateAndWait("org.rdk.DeviceSettings");
     ActivateAndWait("org.rdk.DeviceSettings");
 
-    // OnDeviceSettingsActivated dispatches EV_DS_ACTIVATED_INIT asynchronously.
-    // Allow the worker-pool job to run after the service reaches activated state.
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    std::unique_lock<std::mutex> lock(initMutex);
+    EXPECT_TRUE(initCv.wait_for(lock, std::chrono::seconds(2),
+                                [&] { return initObserved; }));
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesEventsAfterDeviceSettingsRestart)
 {
     DeactivateAndWait("org.rdk.DeviceSettings");
+    m_videoFormatUpdateCB = nullptr;
+    m_audioOutConnectCB = nullptr;
+    m_audioFormatUpdateCB = nullptr;
+    m_atmosCapabilityCB = nullptr;
+    m_displayEventCB = nullptr;
     ActivateAndWait("org.rdk.DeviceSettings");
-    WaitForEventDispatch();
 
     ASSERT_NE(m_videoFormatUpdateCB, nullptr);
     ASSERT_NE(m_audioOutConnectCB, nullptr);
@@ -1855,6 +1888,8 @@ TEST_F(DisplaySettingsL2Test, HalSetterFailureMatrix)
         JsonObject result;
         EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
             kDisplaySettingsCallsign, call.first, parameters, result));
+        ASSERT_TRUE(result.HasLabel("success"));
+        EXPECT_FALSE(result["success"].Boolean());
     }
 }
 
