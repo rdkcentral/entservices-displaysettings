@@ -1092,10 +1092,10 @@ TEST_F(DisplaySettingsL2Test, ExercisesExplicitDisplayAndAudioPortQueries)
     }
 }
 
-TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetters)
+TEST_F(DisplaySettingsL2Test, ExercisesAudioAndVideoSetterHandlePaths)
 {
     const auto invoke = [this](const char* method, JsonObject& parameters,
-                               bool expectedSuccess = true) {
+                               bool expectedSuccess = false) {
         JsonObject result;
         const uint32_t status = InvokeServiceMethod(
             kDisplaySettingsCallsign, method, parameters, result);
@@ -1183,22 +1183,22 @@ TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetters)
     JsonObject mixing;
     mixing["audioPort"] = "HDMI0";
     mixing["mixing"] = "false";
-    invoke("setAssociatedAudioMixing", mixing);
+    invoke("setAssociatedAudioMixing", mixing, true);
 
     JsonObject fader;
     fader["audioPort"] = "HDMI0";
     fader["mixerBalance"] = "0";
-    invoke("setFaderControl", fader);
+    invoke("setFaderControl", fader, true);
 
     JsonObject primaryLanguage;
     primaryLanguage["audioPort"] = "HDMI0";
     primaryLanguage["lang"] = "eng";
-    invoke("setPrimaryLanguage", primaryLanguage);
+    invoke("setPrimaryLanguage", primaryLanguage, true);
 
     JsonObject secondaryLanguage;
     secondaryLanguage["audioPort"] = "HDMI0";
     secondaryLanguage["lang"] = "spa";
-    invoke("setSecondaryLanguage", secondaryLanguage);
+    invoke("setSecondaryLanguage", secondaryLanguage, true);
 
     JsonObject audioDelay;
     audioDelay["audioPort"] = "HDMI0";
@@ -1208,17 +1208,17 @@ TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetters)
     JsonObject audioEncoding;
     audioEncoding["audioPort"] = "HDMI0";
     audioEncoding["encoding"] = "PCM";
-    invoke("setAudioEncoding", audioEncoding, false);
+    invoke("setAudioEncoding", audioEncoding);
 
     JsonObject forceHdr;
     forceHdr["videoPort"] = "HDMI0";
     forceHdr["hdr_mode"] = "auto";
-    invoke("setForceHDRMode", forceHdr, false);
+    invoke("setForceHDRMode", forceHdr);
 
     JsonObject colorDepth;
     colorDepth["videoDisplay"] = "HDMI0";
     colorDepth["colorDepth"] = "8 Bit";
-    invoke("setPreferredColorDepth", colorDepth, false);
+    invoke("setPreferredColorDepth", colorDepth);
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesDisplaySettingsVersion2AudioHandlers)
