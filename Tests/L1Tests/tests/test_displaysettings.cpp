@@ -1759,10 +1759,10 @@ TEST_F(DisplaySettingsAudioTest, ValidInterfaceQueriesAndDispatchJobDestruction)
     ASSERT_NE(optimizer, nullptr);
     optimizer->Release();
 
-    auto checkInterface = [](const auto* notification, uint32_t id) {
-        auto* queried = notification->QueryInterface(id);
+    auto checkInterface = [](auto* notification, uint32_t id) {
+        void* queried = notification->QueryInterface(id);
         ASSERT_NE(queried, nullptr);
-        queried->Release();
+        static_cast<Core::IUnknown*>(queried)->Release();
     };
 
     checkInterface(audioNotification, Audio::INotification::ID);
