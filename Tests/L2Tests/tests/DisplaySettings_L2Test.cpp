@@ -191,6 +191,12 @@ public:
             Exchange::IPowerManager::POWER_STATE_STANDBY);
         EXPECT_TRUE(plugin.Information().empty());
     }
+
+    static void CloseDeviceSettings(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.Close();
+    }
 };
 
 using DisplaySettingsL2TestAccess = WPEFramework::Plugin::DisplaySettingsL2TestAccess;
@@ -1915,6 +1921,36 @@ TEST_F(DisplaySettingsL2Test, AudioGetterMinMaxAndFailureMatrix)
         }));
     invoke("getAudioDelay", "", false);
     invoke("getAudioDelay", "");
+}
+
+TEST_F(DisplaySettingsL2Test, AudioDelayDefaultAndUnavailableInterfaceBranches)
+{
+    ON_CALL(*p_dsVideoPortHalMock, dsIsDisplayConnected(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke([](intptr_t, bool* connected) {
+            *connected = true;
+            return dsERR_NONE;
+        }));
+
+    JsonObject emptyParameters;
+    JsonObject result;
+    EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+        kDisplaySettingsCallsign, "getAudioDelay",
+        emptyParameters, result));
+
+    Plugin::DisplaySettings* displaySettings =
+        Plugin::DisplaySettings::_instance;
+    ASSERT_NE(displaySettings, nullptr);
+    DisplaySettingsL2TestAccess::CloseDeviceSettings(*displaySettings);
+
+    JsonObject parameters;
+    parameters["audioPort"] = "HDMI0";
+    for (const char* method : {
+             "getVolumeLevel", "getGain", "getAudioDelay"}) {
+        JsonObject unavailableResult;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters,
+            unavailableResult));
+    }
 }
 
 TEST_F(DisplaySettingsL2Test, MissingPortAndDisconnectedDisplayMatrix)

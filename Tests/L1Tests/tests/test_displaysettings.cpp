@@ -331,6 +331,12 @@ public:
         return plugin.GetHandler(2);
     }
 
+    static void CloseDeviceSettings(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.Close();
+    }
+
     static void SetArcState(WPEFramework::Plugin::DisplaySettings& plugin, int value)
     {
         std::lock_guard<std::mutex> lock(plugin.m_AudioDeviceStatesUpdateMutex);
@@ -1996,6 +2002,21 @@ TEST_F(DisplaySettingsAudioTest, DisconnectedAndMissingHandleBranches)
     Call("getCurrentResolution", "{\"videoDisplay\":\"UNKNOWN\"}");
     Call("setCurrentResolution",
          "{\"videoDisplay\":\"UNKNOWN\",\"resolution\":\"1080p\"}");
+}
+
+TEST_F(DisplaySettingsAudioTest, GetterUnavailableInterfaceAndDelayDiscoveryBranches)
+{
+    InitPlugin();
+
+    ON_CALL(*videoPortMock, IsVideoPortDisplayConnected(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(true), Return(Core::ERROR_NONE)));
+    Call("getAudioDelay", "{}");
+    Call("getAudioDelay", "{\"audioPort\":\"\"}");
+
+    DisplaySettingsL1TestAccess::CloseDeviceSettings(*plugin);
+    Call("getVolumeLevel", "{\"audioPort\":\"HDMI0\"}");
+    Call("getGain", "{\"audioPort\":\"HDMI0\"}");
+    Call("getAudioDelay", "{\"audioPort\":\"HDMI0\"}");
 }
 
 TEST_F(DisplaySettingsAudioTest, CacheHitAndPopulatedIteratorBranches)
