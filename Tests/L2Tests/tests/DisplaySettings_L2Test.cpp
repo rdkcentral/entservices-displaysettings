@@ -115,8 +115,7 @@ public:
     {
         std::lock_guard<std::mutex> lock(plugin.m_callMutex);
         if (!plugin.m_SADDetectionTimer.isActive()) {
-            plugin.m_SADDetectionTimer.start(
-                DisplaySettings::SAD_UPDATE_CHECK_TIME_IN_MILLISECONDS);
+            plugin.m_SADDetectionTimer.start(3000);
         }
     }
 
@@ -125,7 +124,7 @@ public:
         Exchange::IPowerManager::PowerState state)
     {
         plugin.m_powerState.store(state);
-        if (plugin._powerManagerPlugin == nullptr) {
+        if (!plugin._powerManagerPlugin) {
             return Core::ERROR_UNAVAILABLE;
         }
         return plugin._powerManagerPlugin->SetPowerState(
@@ -1131,35 +1130,35 @@ TEST_F(DisplaySettingsL2Test, CoversRegisteredDisplaySettingsEndpoints)
 
         EXPECT_EQ(Core::ERROR_NONE, status) << endpoint;
     }
+}
 
-    TEST_F(DisplaySettingsL2Test, LoadsAllDeviceSettingsHandleCaches)
-    {
-        Plugin::DisplaySettings* displaySettings =
-            Plugin::DisplaySettings::_instance;
-        ASSERT_NE(displaySettings, nullptr);
+TEST_F(DisplaySettingsL2Test, LoadsAllDeviceSettingsHandleCaches)
+{
+    Plugin::DisplaySettings* displaySettings =
+        Plugin::DisplaySettings::_instance;
+    ASSERT_NE(displaySettings, nullptr);
 
-        const std::vector<std::string> audioPorts = {
-            "SPDIF0", "HEADPHONE0", "SPEAKER0", "HDMI_ARC0"
-        };
-        for (const std::string& port : audioPorts) {
-            SCOPED_TRACE(port);
-            EXPECT_TRUE(displaySettings->hasAudioPortHandle(port));
-            EXPECT_NE(INVALID_DS_HANDLE,
-                      displaySettings->getCachedAudioPortHandle(port));
-        }
-
-        const auto videoPorts = displaySettings->getVideoPortHandleEntries();
-        EXPECT_NE(videoPorts.end(),
-                  std::find_if(videoPorts.begin(), videoPorts.end(),
-                               [](const std::pair<std::string, int32_t>& entry) {
-                                   return entry.first == "INTERNAL0"
-                                          && entry.second != INVALID_DS_HANDLE;
-                               }));
+    const std::vector<std::string> audioPorts = {
+        "SPDIF0", "HEADPHONE0", "SPEAKER0", "HDMI_ARC0"
+    };
+    for (const std::string& port : audioPorts) {
+        SCOPED_TRACE(port);
+        EXPECT_TRUE(displaySettings->hasAudioPortHandle(port));
         EXPECT_NE(INVALID_DS_HANDLE,
-                  displaySettings->getCachedVideoPortHandle("INTERNAL0"));
-        EXPECT_NE(INVALID_DS_HANDLE,
-                  displaySettings->getCachedVideoDeviceHandle());
+                  displaySettings->getCachedAudioPortHandle(port));
     }
+
+    const auto videoPorts = displaySettings->getVideoPortHandleEntries();
+    EXPECT_NE(videoPorts.end(),
+              std::find_if(videoPorts.begin(), videoPorts.end(),
+                           [](const std::pair<std::string, int32_t>& entry) {
+                               return entry.first == "INTERNAL0"
+                                      && entry.second != INVALID_DS_HANDLE;
+                           }));
+    EXPECT_NE(INVALID_DS_HANDLE,
+              displaySettings->getCachedVideoPortHandle("INTERNAL0"));
+    EXPECT_NE(INVALID_DS_HANDLE,
+              displaySettings->getCachedVideoDeviceHandle());
 }
 
 TEST_F(DisplaySettingsL2Test, RejectsOutOfRangeAudioParameters)
