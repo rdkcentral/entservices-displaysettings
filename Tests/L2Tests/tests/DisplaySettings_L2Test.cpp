@@ -1692,19 +1692,21 @@ TEST_F(DisplaySettingsL2Test, CoversHalFailuresDisconnectedPortsAndBoundaries)
 
 TEST_F(DisplaySettingsL2Test, AudioEncodingMatrixCoversEveryMapping)
 {
-    const std::vector<dsAudioFormat_t> formats = {
-        dsAUDIO_FORMAT_NONE,
-        dsAUDIO_FORMAT_PCM,
-        dsAUDIO_FORMAT_DOLBY_AC3,
-        dsAUDIO_FORMAT_DOLBY_EAC3,
-        static_cast<dsAudioFormat_t>(99),
+    const std::vector<dsAudioStereoMode_t> modes = {
+        dsAUDIO_STEREO_UNKNOWN,
+        dsAUDIO_STEREO_STEREO,
+        dsAUDIO_STEREO_DD,
+        dsAUDIO_STEREO_DDPLUS,
+        dsAUDIO_STEREO_SURROUND,
+        dsAUDIO_STEREO_PASSTHRU,
+        static_cast<dsAudioStereoMode_t>(99),
     };
 
-    for (const dsAudioFormat_t format : formats) {
-        EXPECT_CALL(*p_dsAudioHalMock, dsGetAudioFormat(::testing::_, ::testing::_))
+    for (const dsAudioStereoMode_t mode : modes) {
+        EXPECT_CALL(*p_dsAudioHalMock, dsGetStereoMode(::testing::_, ::testing::_))
             .WillOnce(::testing::Invoke(
-                [format](intptr_t, dsAudioFormat_t* output) {
-                    *output = format;
+                [mode](intptr_t, dsAudioStereoMode_t* output) {
+                    *output = mode;
                     return dsERR_NONE;
                 }));
 

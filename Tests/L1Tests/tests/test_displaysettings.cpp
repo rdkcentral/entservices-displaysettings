@@ -351,7 +351,9 @@ public:
     static void SetCecEnabled(WPEFramework::Plugin::DisplaySettings& plugin,
                               bool value)
     {
-        plugin.isCecEnabled = value;
+        JsonObject parameters;
+        parameters["cecEnable"] = value ? "true" : "false";
+        plugin.onCecEnabledEventHandler(parameters);
     }
 
     static void SetDeviceDetected(WPEFramework::Plugin::DisplaySettings& plugin, bool value)
