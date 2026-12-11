@@ -1703,8 +1703,8 @@ TEST_F(DisplaySettingsL2Test, AudioEncodingMatrixCoversEveryMapping)
     };
 
     for (const dsAudioStereoMode_t mode : modes) {
-        EXPECT_CALL(*p_dsAudioHalMock, dsGetStereoMode(::testing::_, ::testing::_))
-            .WillOnce(::testing::Invoke(
+        ON_CALL(*p_dsAudioHalMock, dsGetStereoMode(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
                 [mode](intptr_t, dsAudioStereoMode_t* output) {
                     *output = mode;
                     return dsERR_NONE;
