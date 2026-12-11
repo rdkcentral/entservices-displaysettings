@@ -598,3 +598,4 @@ TEST_F(DisplaySettingsL2Test, CoversDisplayInformationEndpoints)
         EXPECT_TRUE(result.HasLabel("success"));
     }
 }
+
