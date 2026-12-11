@@ -336,6 +336,13 @@ jobs:
           &&
           cp -r "$GITHUB_WORKSPACE/rdk-halif-device_settings/include/." "$GITHUB_WORKSPACE/install/usr/include/"
 
+      - name: Install combined DeviceSettings L2 configuration
+        run: |
+          cp "$GITHUB_WORKSPACE/entservices-displaysettings/Tests/L2Tests/configs/dsAudioSettings.cpp" \
+            "$GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/devicesettings/Configs/TV/dsAudioSettings.cpp"
+          cp "$GITHUB_WORKSPACE/entservices-displaysettings/Tests/L2Tests/configs/dsVideoPortSettings.cpp" \
+            "$GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/devicesettings/Configs/TV/dsVideoPortSettings.cpp"
+
       - name: Build ds-hal stub
         run: >
           cmake
