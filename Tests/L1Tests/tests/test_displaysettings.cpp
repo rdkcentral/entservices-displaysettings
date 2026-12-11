@@ -1815,6 +1815,119 @@ TEST_F(DisplaySettingsAudioTest, HdrResolutionAndDefaultPortMatrix)
     Call("getActiveInput", "{}");
 }
 
+TEST_F(DisplaySettingsAudioTest, AudioAndVideoHalFailureMatrix)
+{
+    InitPlugin();
+
+    const std::vector<std::pair<const char*, const char*>> setters = {
+        {"setVolumeLevel", "{\"audioPort\":\"HDMI0\",\"volumeLevel\":\"50\"}"},
+        {"setMuted", "{\"audioPort\":\"HDMI0\",\"muted\":\"true\"}"},
+        {"setGain", "{\"audioPort\":\"HDMI0\",\"gain\":\"2\"}"},
+        {"setAudioDelay", "{\"audioPort\":\"HDMI0\",\"audioDelay\":\"10\"}"},
+        {"setBassEnhancer", "{\"audioPort\":\"HDMI0\",\"bassBoost\":\"5\"}"},
+        {"setSurroundVirtualizer", "{\"audioPort\":\"HDMI0\",\"boost\":\"10\"}"},
+        {"setVolumeLeveller", "{\"audioPort\":\"HDMI0\",\"level\":\"5\"}"},
+        {"setDRCMode", "{\"audioPort\":\"HDMI0\",\"DRCMode\":\"1\"}"},
+        {"setMISteering", "{\"audioPort\":\"HDMI0\",\"MISteeringEnable\":\"true\"}"},
+        {"setDialogEnhancement", "{\"audioPort\":\"HDMI0\",\"enhancerlevel\":\"8\"}"},
+        {"setIntelligentEqualizerMode", "{\"audioPort\":\"HDMI0\",\"intelligentEqualizerMode\":\"2\"}"},
+        {"setGraphicEqualizerMode", "{\"audioPort\":\"HDMI0\",\"graphicEqualizerMode\":\"3\"}"},
+        {"setAssociatedAudioMixing", "{\"audioPort\":\"HDMI0\",\"mixing\":\"true\"}"},
+        {"setFaderControl", "{\"audioPort\":\"HDMI0\",\"mixerBalance\":\"0\"}"},
+        {"setPrimaryLanguage", "{\"audioPort\":\"HDMI0\",\"lang\":\"eng\"}"},
+        {"setSecondaryLanguage", "{\"audioPort\":\"HDMI0\",\"lang\":\"spa\"}"},
+    };
+
+    ON_CALL(*audioMock, SetAudioLevel(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioMute(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioGain(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioDelay(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioBassEnhancer(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioSurroundVirtualizer(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioVolumeLeveller(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioDRCMode(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioMISteering(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioDialogEnhancement(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioIntelligentEqualizerMode(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioGraphicEqualizerMode(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAssociatedAudioMixing(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioFaderControl(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioPrimaryLanguage(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioSecondaryLanguage(_, _)).WillByDefault(Return(Core::ERROR_GENERAL));
+    for (const auto& call : setters) {
+        SCOPED_TRACE(call.first);
+        Call(call.first, call.second);
+    }
+
+    ON_CALL(*videoPortMock, SetVideoPortResolution(_, _, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*videoPortMock, EnableVideoPort(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*videoPortMock, SetPreferredColorDepth(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*videoPortMock, SetForceHDRMode(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*videoDeviceMock, SetVideoDeviceDFC(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("setCurrentResolution",
+         "{\"videoDisplay\":\"HDMI0\",\"resolution\":\"1080p\",\"persist\":false,\"ignoreEdid\":true}");
+    Call("setEnableVideoPort",
+         "{\"videoDisplay\":\"HDMI0\",\"enable\":true}");
+    Call("setPreferredColorDepth",
+         "{\"videoDisplay\":\"HDMI0\",\"colorDepth\":\"10\"}");
+    Call("setForceHDRMode",
+         "{\"videoPort\":\"HDMI0\",\"hdr_mode\":\"HDR10\"}");
+    Call("setZoomSetting",
+         "{\"videoDisplay\":\"HDMI0\",\"zoomSetting\":\"Full\"}");
+}
+
+TEST_F(DisplaySettingsAudioTest, DisconnectedAndMissingHandleBranches)
+{
+    SetHdmiConnected(false);
+    SetArcConnected(false);
+    SetHeadphoneConnected(false);
+    InitPlugin();
+
+    const std::vector<std::string> calls = {
+        "getSupportedResolutions", "getActiveInput",
+        "getTvHDRSupport", "getCurrentOutputSettings",
+        "getConnectedAudioPorts", "getVolumeLevel",
+        "getMuted", "getBassEnhancer", "getSinkAtmosCapability",
+    };
+    for (const std::string& method : calls) {
+        SCOPED_TRACE(method);
+        Call(method,
+             "{\"videoDisplay\":\"HDMI0\",\"audioPort\":\"HEADPHONE0\"}");
+    }
+
+    Call("getVolumeLevel", "{\"audioPort\":\"UNKNOWN\"}");
+    Call("setVolumeLevel",
+         "{\"audioPort\":\"UNKNOWN\",\"volumeLevel\":\"10\"}");
+    Call("getCurrentResolution", "{\"videoDisplay\":\"UNKNOWN\"}");
+    Call("setCurrentResolution",
+         "{\"videoDisplay\":\"UNKNOWN\",\"resolution\":\"1080p\"}");
+}
+
+TEST_F(DisplaySettingsAudioTest, CacheHitAndPopulatedIteratorBranches)
+{
+    InitPlugin();
+
+    ON_CALL(*videoPortMock, GetTVSupportedResolutions(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(0x7FFFFFFF), Return(Core::ERROR_NONE)));
+    ON_CALL(*videoDeviceMock, GetHDRCapabilities(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(0x3F), Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, IsAudioOutputConnected(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(true), Return(Core::ERROR_NONE)));
+
+    Call("getSupportedTvResolutions", "{\"videoDisplay\":\"HDMI0\"}");
+    Call("getSettopHDRSupport", "{}");
+    Call("getSettopHDRSupport", "{}");
+    Call("getConnectedVideoDisplays", "{}");
+    Call("getConnectedVideoDisplays", "{}");
+    Call("getConnectedAudioPorts", "{}");
+    Call("getConnectedAudioPorts", "{}");
+}
+
 // ===========================================================================
 // getSupportedAudioModes — HDMI0
 // ===========================================================================

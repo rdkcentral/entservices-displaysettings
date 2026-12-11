@@ -1781,3 +1781,84 @@ TEST_F(DisplaySettingsL2Test, AudioDuckingAndBoolBoundaryMatrix)
             parameters, result));
     }
 }
+
+TEST_F(DisplaySettingsL2Test, HalSetterFailureMatrix)
+{
+    ON_CALL(*p_dsAudioHalMock, dsSetAudioLevel(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsSetAudioMute(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsSetAudioGain(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsSetAudioDelay(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsSetBassEnhancer(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsSetSurroundVirtualizer(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsSetVolumeLeveller(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsSetDRCMode(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsSetMISteering(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsSetDialogEnhancement(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+
+    const std::vector<std::pair<const char*, std::pair<const char*, const char*>>> calls = {
+        {"setVolumeLevel", {"volumeLevel", "50"}},
+        {"setMuted", {"muted", "true"}},
+        {"setGain", {"gain", "2"}},
+        {"setAudioDelay", {"audioDelay", "10"}},
+        {"setBassEnhancer", {"bassBoost", "5"}},
+        {"setSurroundVirtualizer", {"boost", "10"}},
+        {"setVolumeLeveller", {"level", "5"}},
+        {"setDRCMode", {"DRCMode", "1"}},
+        {"setMISteering", {"MISteeringEnable", "true"}},
+        {"setDialogEnhancement", {"enhancerlevel", "8"}},
+    };
+    for (const auto& call : calls) {
+        JsonObject parameters;
+        parameters["audioPort"] = "HDMI0";
+        parameters[call.second.first] = call.second.second;
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, call.first, parameters, result));
+    }
+}
+
+TEST_F(DisplaySettingsL2Test, MissingPortAndDisconnectedDisplayMatrix)
+{
+    ON_CALL(*p_dsVideoPortHalMock, dsIsDisplayConnected(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke([](intptr_t, bool* connected) {
+            *connected = false;
+            return dsERR_NONE;
+        }));
+
+    const std::vector<const char*> methods = {
+        "getConnectedVideoDisplays",
+        "getSupportedResolutions",
+        "getActiveInput",
+        "getTvHDRSupport",
+        "getCurrentOutputSettings",
+        "getEnableVideoPort",
+    };
+    for (const char* method : methods) {
+        JsonObject parameters;
+        parameters["videoDisplay"] = "HDMI0";
+        parameters["videoPort"] = "HDMI0";
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result));
+    }
+
+    for (const char* method : {
+             "getVolumeLevel", "getMuted", "getAudioDelay",
+             "getAudioEncoding", "getSupportedAudioModes"}) {
+        JsonObject parameters;
+        parameters["audioPort"] = "UNKNOWN";
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result));
+    }
+}
