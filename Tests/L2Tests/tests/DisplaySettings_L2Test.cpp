@@ -1852,6 +1852,65 @@ TEST_F(DisplaySettingsL2Test, HalSetterFailureMatrix)
     }
 }
 
+TEST_F(DisplaySettingsL2Test, AudioGetterMinMaxAndFailureMatrix)
+{
+    const std::vector<float> volumes = { 0.0F, 50.0F, 100.0F };
+    for (const float volume : volumes) {
+        ON_CALL(*p_dsAudioHalMock, dsGetAudioLevel(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([volume](intptr_t, float* output) {
+                *output = volume;
+                return dsERR_NONE;
+            }));
+        JsonObject parameters;
+        parameters["audioPort"] = "HDMI0";
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, "getVolumeLevel", parameters, result));
+    }
+
+    const std::vector<int> delays = { 0, 100, 1000 };
+    for (const int delay : delays) {
+        ON_CALL(*p_dsAudioHalMock, dsGetAudioDelay(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([delay](intptr_t, uint32_t* output) {
+                *output = static_cast<uint32_t>(delay);
+                return dsERR_NONE;
+            }));
+        JsonObject parameters;
+        parameters["audioPort"] = "HDMI0";
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, "getAudioDelay", parameters, result));
+    }
+
+    const std::vector<float> gains = { -2080.0F, 0.0F, 480.0F };
+    for (const float gain : gains) {
+        ON_CALL(*p_dsAudioHalMock, dsGetAudioGain(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke([gain](intptr_t, float* output) {
+                *output = gain;
+                return dsERR_NONE;
+            }));
+        JsonObject parameters;
+        parameters["audioPort"] = "HDMI0";
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, "getGain", parameters, result));
+    }
+
+    ON_CALL(*p_dsAudioHalMock, dsGetAudioLevel(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsGetAudioDelay(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsGetAudioGain(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    for (const char* method : {"getVolumeLevel", "getAudioDelay", "getGain"}) {
+        JsonObject parameters;
+        parameters["audioPort"] = "HDMI0";
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result));
+    }
+}
+
 TEST_F(DisplaySettingsL2Test, MissingPortAndDisconnectedDisplayMatrix)
 {
     ON_CALL(*p_dsVideoPortHalMock, dsIsDisplayConnected(::testing::_, ::testing::_))
