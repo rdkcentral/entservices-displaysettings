@@ -204,11 +204,6 @@ public:
         EXPECT_TRUE(plugin.Information().empty());
     }
 
-    static void CloseDeviceSettings(
-        WPEFramework::Plugin::DisplaySettings& plugin)
-    {
-        plugin.Close();
-    }
 };
 
 using DisplaySettingsL2TestAccess = WPEFramework::Plugin::DisplaySettingsL2TestAccess;
@@ -1973,10 +1968,7 @@ TEST_F(DisplaySettingsL2Test, AudioDelayDefaultAndUnavailableInterfaceBranches)
         kDisplaySettingsCallsign, "getAudioDelay",
         emptyParameters, result));
 
-    Plugin::DisplaySettings* displaySettings =
-        Plugin::DisplaySettings::_instance;
-    ASSERT_NE(displaySettings, nullptr);
-    DisplaySettingsL2TestAccess::CloseDeviceSettings(*displaySettings);
+    DeactivateAndWait("org.rdk.DeviceSettings");
 
     JsonObject parameters;
     parameters["audioPort"] = "HDMI0";
@@ -1987,6 +1979,8 @@ TEST_F(DisplaySettingsL2Test, AudioDelayDefaultAndUnavailableInterfaceBranches)
             kDisplaySettingsCallsign, method, parameters,
             unavailableResult));
     }
+
+    ActivateAndWait("org.rdk.DeviceSettings");
 }
 
 TEST_F(DisplaySettingsL2Test, MissingPortAndDisconnectedDisplayMatrix)
