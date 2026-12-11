@@ -283,6 +283,19 @@ public:
             Exchange::IPowerManager::POWER_STATE_STANDBY);
     }
 
+    static void DispatchJobLifecycle(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        Core::ProxyType<Core::IDispatch> job =
+            WPEFramework::Plugin::DisplaySettings::DispatchJob::Create(
+                &plugin,
+                WPEFramework::Plugin::DisplaySettings::EV_VIDEO_FORMAT_UPDATE,
+                std::make_tuple(static_cast<uint32_t>(0)));
+        ASSERT_TRUE(job.IsValid());
+        job->Dispatch();
+        job.Release();
+    }
+
     static void InitializeHdmiCecClient(WPEFramework::Plugin::DisplaySettings& plugin)
     {
         const string previousClientCount = std::to_string(
@@ -1691,6 +1704,76 @@ TEST_F(DisplaySettingsAudioTest, ArcRoutingStateMatrixCoversEnableAndDisablePath
     setPort(false);
     DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, false);
     setPort(false);
+}
+
+TEST_F(DisplaySettingsAudioTest, ArcRoutingPcmFailureAndUnknownTypeBranches)
+{
+    ON_CALL(*powerMock, GetPowerState(_, _))
+        .WillByDefault([](Exchange::IPowerManager::PowerState& current,
+                          Exchange::IPowerManager::PowerState& previous) {
+            current = Exchange::IPowerManager::POWER_STATE_ON;
+            previous = Exchange::IPowerManager::POWER_STATE_STANDBY;
+            return Core::ERROR_NONE;
+        });
+    InitPlugin();
+
+    const auto setArc = [this](bool enabled) {
+        Call("setEnableAudioPort",
+             enabled ? "{\"audioPort\":\"HDMI_ARC0\",\"enable\":true}"
+                     : "{\"audioPort\":\"HDMI_ARC0\",\"enable\":false}");
+    };
+
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, true);
+    DisplaySettingsL1TestAccess::SetDeviceType(*plugin, static_cast<int>(
+        Audio::AudioARCType::AUDIO_ARCTYPE_ARC));
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+
+    ON_CALL(*audioMock, GetStereoMode(_, _, _))
+        .WillByDefault(DoAll(
+            SetArgReferee<1>(Audio::AUDIO_STEREO_STEREO),
+            Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, GetStereoAuto(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(0), Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, EnableARC(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    setArc(true);
+
+    ON_CALL(*audioMock, GetStereoMode(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetStereoAuto(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    setArc(true);
+
+    DisplaySettingsL1TestAccess::SetDeviceType(*plugin, 99);
+    setArc(true);
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, true);
+    setArc(false);
+}
+
+TEST_F(DisplaySettingsAudioTest, ValidInterfaceQueriesAndDispatchJobDestruction)
+{
+    InitPlugin();
+
+    auto* optimizer = static_cast<Exchange::IDeviceOptimizeStateActivator*>(
+        plugin->QueryInterface(Exchange::IDeviceOptimizeStateActivator::ID));
+    ASSERT_NE(optimizer, nullptr);
+    optimizer->Release();
+
+    auto checkInterface = [](const auto* notification, uint32_t id) {
+        auto* queried = notification->QueryInterface(id);
+        ASSERT_NE(queried, nullptr);
+        queried->Release();
+    };
+
+    checkInterface(audioNotification, Audio::INotification::ID);
+    checkInterface(hdmiInNotification, HdmiInApi::INotification::ID);
+    checkInterface(displayNotification, DisplayApi::INotification::ID);
+    checkInterface(displayHotPlugNotification,
+                   DisplayApi::IDisplayHDMIHotPlugNotification::ID);
+    checkInterface(videoPortNotification, VideoPortApi::INotification::ID);
+    checkInterface(videoDeviceNotification, VideoDevice::INotification::ID);
+
+    DisplaySettingsL1TestAccess::DispatchJobLifecycle(*plugin);
 }
 
 TEST_F(DisplaySettingsAudioTest, EnumMappingMatrixCoversAudioAndZoomValues)
