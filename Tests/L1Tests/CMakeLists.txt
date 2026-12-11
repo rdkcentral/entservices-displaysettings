@@ -100,11 +100,17 @@ macro(add_plugin_test plugin_name test_files)
     add_plugin_test_ex(${plugin_opt} "${test_files}" "../../${plugin_name}" "${NAMESPACE}${plugin_name}")
 endmacro()
 
+set(DISPLAYSETTINGS_INC
+    ${CMAKE_SOURCE_DIR}/plugin
+    ${CMAKE_SOURCE_DIR}/../entservices-helpers/helpers
+)
+set(DISPLAYSETTINGS_LIBS
+    ${NAMESPACE}DisplaySettings
+)
 add_plugin_test_ex(PLUGIN_DISPLAYSETTINGS
-                   "tests/test_displaysettings.cpp"
-                   "${CMAKE_CURRENT_SOURCE_DIR}/../../plugin"
-                   "${NAMESPACE}DisplaySettings")
-
+    tests/test_displaysettings.cpp
+    "${DISPLAYSETTINGS_INC}"
+    "${DISPLAYSETTINGS_LIBS}")
 
 if(TEST_SRC)
 add_library(${MODULE_NAME} SHARED ${TEST_SRC})
@@ -113,7 +119,10 @@ include_directories(${TEST_INC})
 
 target_link_directories(${MODULE_NAME} PUBLIC ${CMAKE_INSTALL_PREFIX}/lib ${CMAKE_INSTALL_PREFIX}/lib/wpeframework/plugins)
 
-target_link_libraries(${MODULE_NAME} ${TEST_LIB})
+target_link_libraries(${MODULE_NAME} ${TEST_LIB} ${CMAKE_DL_LIBS})
+
+target_compile_definitions(${MODULE_NAME}
+    PRIVATE DISPLAYSETTINGS_LIBRARY="$<TARGET_FILE_NAME:${NAMESPACE}DisplaySettings>")
 
 target_include_directories(${MODULE_NAME}
         PUBLIC

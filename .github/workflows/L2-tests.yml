@@ -13,6 +13,7 @@ on:
 
 env:
   BUILD_TYPE: Debug
+  ENT_SERVICES_HELPERS_COMMIT_SHA: "eb63de8376cfce51c4b5a9f93452b2b3a239bf41"
   THUNDER_TOOLS_COMMIT_SHA: "d5dd83c7c19c49c7f25c558c126500bd2d64f7a4"
   THUNDER_COMMIT_SHA: "2c0fcc5529e7da734be558ca6efa05d934dcce31"
   INTERFACES_REF: "4.3.8"
@@ -306,7 +307,7 @@ jobs:
         with:
           repository: rdkcentral/entservices-helpers
           path: entservices-helpers
-          ref: develop
+          ref: ${{ env.ENT_SERVICES_HELPERS_COMMIT_SHA }}
 
       - name: Build entservices-helpers
         run: >
@@ -334,6 +335,13 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/install/usr/include"
           &&
           cp -r "$GITHUB_WORKSPACE/rdk-halif-device_settings/include/." "$GITHUB_WORKSPACE/install/usr/include/"
+
+      - name: Install combined DeviceSettings L2 configuration
+        run: |
+          cp "$GITHUB_WORKSPACE/entservices-displaysettings/Tests/L2Tests/configs/dsAudioSettings.cpp" \
+            "$GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/devicesettings/Configs/TV/dsAudioSettings.cpp"
+          cp "$GITHUB_WORKSPACE/entservices-displaysettings/Tests/L2Tests/configs/dsVideoPortSettings.cpp" \
+            "$GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/devicesettings/Configs/TV/dsVideoPortSettings.cpp"
 
       - name: Build ds-hal stub
         run: >
@@ -775,10 +783,14 @@ jobs:
           '*/sqlite/*'
           -o filtered_coverage.info
           &&
+          lcov -e filtered_coverage.info
+          '*/entservices-displaysettings/plugin/*'
+          -o l2-plugin-coverage.info
+          &&
           genhtml
           -o coverage
           -t "entservices-displaysettings coverage"
-          filtered_coverage.info
+          l2-plugin-coverage.info
 
       - name: Upload artifacts
         if: ${{ !env.ACT }}
@@ -787,6 +799,7 @@ jobs:
           name: artifacts-L2-displaysettings
           path: |
             coverage/
+            l2-plugin-coverage.info
             valgrind_log
             rdkL2TestResultsWithoutValgrind.json
             rdkL2TestResultsWithValgrind.json
