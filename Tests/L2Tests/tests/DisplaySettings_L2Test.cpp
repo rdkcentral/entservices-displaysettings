@@ -1213,12 +1213,12 @@ TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetters)
     JsonObject forceHdr;
     forceHdr["videoPort"] = "HDMI0";
     forceHdr["hdr_mode"] = "auto";
-    invoke("setForceHDRMode", forceHdr);
+    invoke("setForceHDRMode", forceHdr, false);
 
     JsonObject colorDepth;
     colorDepth["videoDisplay"] = "HDMI0";
     colorDepth["colorDepth"] = "8 Bit";
-    invoke("setPreferredColorDepth", colorDepth);
+    invoke("setPreferredColorDepth", colorDepth, false);
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesDisplaySettingsVersion2AudioHandlers)
