@@ -1689,3 +1689,30 @@ TEST_F(DisplaySettingsL2Test, CoversHalFailuresDisconnectedPortsAndBoundaries)
         invoke(call.first, call.second.first, call.second.second);
     }
 }
+
+TEST_F(DisplaySettingsL2Test, AudioEncodingMatrixCoversEveryMapping)
+{
+    const std::vector<dsAudioFormat_t> formats = {
+        dsAUDIO_FORMAT_NONE,
+        dsAUDIO_FORMAT_PCM,
+        dsAUDIO_FORMAT_DOLBY_AC3,
+        dsAUDIO_FORMAT_DOLBY_EAC3,
+        static_cast<dsAudioFormat_t>(99),
+    };
+
+    for (const dsAudioFormat_t format : formats) {
+        EXPECT_CALL(*p_dsAudioHalMock, dsGetAudioFormat(::testing::_, ::testing::_))
+            .WillOnce(::testing::Invoke(
+                [format](intptr_t, dsAudioFormat_t* output) {
+                    *output = format;
+                    return dsERR_NONE;
+                }));
+
+        JsonObject parameters;
+        parameters["audioPort"] = "HDMI0";
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, "getAudioEncoding",
+            parameters, result));
+    }
+}

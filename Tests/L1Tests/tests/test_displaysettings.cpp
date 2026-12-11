@@ -22,6 +22,7 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <dlfcn.h>
 #include <list>
 #include <mutex>
 #include <string>
@@ -1482,6 +1483,27 @@ TEST_F(DisplaySettingsAudioTest, HeaderDelegatesCoverInterfaceAndNoopCallbacks)
     DisplaySettingsL1TestAccess::PowerNotificationCallbacks(*plugin);
 
     EXPECT_TRUE(plugin->Information().empty());
+}
+
+TEST_F(DisplaySettingsAudioTest, ModuleExportsAreAvailableFromDisplaySettingsLibrary)
+{
+    void* module = dlopen("libWPEFrameworkDisplaySettings.so", RTLD_LAZY | RTLD_LOCAL);
+    ASSERT_NE(module, nullptr) << dlerror();
+
+    using BuildRefFunction = const char* (*)();
+    using ServiceMetadataFunction =
+        const WPEFramework::Core::IServiceMetadata* (*)();
+
+    auto* buildRef = reinterpret_cast<BuildRefFunction>(
+        dlsym(module, "ModuleBuildRef"));
+    auto* serviceMetadata = reinterpret_cast<ServiceMetadataFunction>(
+        dlsym(module, "ModuleServiceMetadata"));
+    ASSERT_NE(buildRef, nullptr) << dlerror();
+    ASSERT_NE(serviceMetadata, nullptr) << dlerror();
+
+    EXPECT_NE(buildRef(), nullptr);
+    (void)serviceMetadata();
+    EXPECT_EQ(0, dlclose(module));
 }
 
 TEST_F(DisplaySettingsAudioTest, InvalidPortAndBoundaryScenarioCoversEarlyReturns)
