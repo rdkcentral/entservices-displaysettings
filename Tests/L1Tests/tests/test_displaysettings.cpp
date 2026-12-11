@@ -1709,10 +1709,15 @@ TEST_F(DisplaySettingsAudioTest, ArcRoutingStateMatrixCoversEnableAndDisablePath
 TEST_F(DisplaySettingsAudioTest, ArcRoutingPcmFailureAndUnknownTypeBranches)
 {
     ON_CALL(*powerMock, GetPowerState(_, _))
-        .WillByDefault([](Exchange::IPowerManager::PowerState& current,
-                          Exchange::IPowerManager::PowerState& previous) {
+        .WillByDefault([this](Exchange::IPowerManager::PowerState& current,
+                              Exchange::IPowerManager::PowerState& previous) {
             current = Exchange::IPowerManager::POWER_STATE_ON;
             previous = Exchange::IPowerManager::POWER_STATE_STANDBY;
+            {
+                std::lock_guard<std::mutex> lock(powerMutex);
+                ++powerStateQueries;
+            }
+            powerCv.notify_all();
             return Core::ERROR_NONE;
         });
     InitPlugin();
