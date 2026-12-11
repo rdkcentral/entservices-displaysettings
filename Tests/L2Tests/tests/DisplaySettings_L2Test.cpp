@@ -851,7 +851,8 @@ TEST_F(DisplaySettingsL2Test, GetSupportedVideoCodingFormatsReportsMissingVideoD
     JsonObject parameters;
     JsonObject result;
 
-    ON_CALL(*p_dsVideoDeviceHalMock, dsGetVideoDevice(::testing::_, ::testing::_))
+    ON_CALL(*p_dsVideoDeviceHalMock,
+            dsGetSupportedVideoCodingFormats(::testing::_, ::testing::_))
         .WillByDefault(::testing::Return(dsERR_GENERAL));
 
     const uint32_t status = InvokeServiceMethod(
@@ -1152,11 +1153,11 @@ TEST_F(DisplaySettingsL2Test, LoadsAllDeviceSettingsHandleCaches)
     EXPECT_NE(videoPorts.end(),
               std::find_if(videoPorts.begin(), videoPorts.end(),
                            [](const std::pair<std::string, int32_t>& entry) {
-                               return entry.first == "INTERNAL0"
+                               return entry.first == "Internal0"
                                       && entry.second != INVALID_DS_HANDLE;
                            }));
     EXPECT_NE(INVALID_DS_HANDLE,
-              displaySettings->getCachedVideoPortHandle("INTERNAL0"));
+              displaySettings->getCachedVideoPortHandle("Internal0"));
     EXPECT_NE(INVALID_DS_HANDLE,
               displaySettings->getCachedVideoDeviceHandle());
 }
@@ -1382,12 +1383,12 @@ TEST_F(DisplaySettingsL2Test, ExercisesValidAudioAndVideoSetterHandlePaths)
     invoke("setAudioEncoding", audioEncoding, false);
 
     JsonObject forceHdr;
-    forceHdr["videoPort"] = "INTERNAL0";
+    forceHdr["videoPort"] = "Internal0";
     forceHdr["hdr_mode"] = "auto";
     invoke("setForceHDRMode", forceHdr);
 
     JsonObject colorDepth;
-    colorDepth["videoDisplay"] = "INTERNAL0";
+    colorDepth["videoDisplay"] = "Internal0";
     colorDepth["colorDepth"] = "8 Bit";
     invoke("setPreferredColorDepth", colorDepth);
 }
@@ -1585,7 +1586,7 @@ TEST_F(DisplaySettingsL2Test, ExercisesSoundModeBranches)
             *connected = false;
             return dsERR_NONE;
         }));
-    invokeSoundMode("SPDIF0", "stereo", true, false);
+    invokeSoundMode("HEADPHONE0", "stereo", true, false);
 
     const std::vector<std::pair<const char*, int>> getterModes = {
         {"SPDIF0", 0},
@@ -1621,6 +1622,13 @@ TEST_F(DisplaySettingsL2Test, ExercisesAudioEnableArcAndSadStateMatrix)
 
     const auto invoke = [this](const char* port, bool enable,
                                bool expectedSuccess) {
+        ON_CALL(*p_dsAudioHalMock,
+                dsIsAudioPortEnabled(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [enable](intptr_t, bool* enabled) {
+                    *enabled = enable;
+                    return dsERR_NONE;
+                }));
         JsonObject parameters;
         parameters["audioPort"] = port;
         parameters["enable"] = enable;
