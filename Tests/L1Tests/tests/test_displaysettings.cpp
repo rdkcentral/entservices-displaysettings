@@ -342,6 +342,18 @@ public:
         plugin.m_hdmiInAudioDeviceType = value;
     }
 
+    static void SetPowerState(WPEFramework::Plugin::DisplaySettings& plugin,
+                              int value)
+    {
+        plugin.m_hdmiInAudioDevicePowerState = value;
+    }
+
+    static void SetCecEnabled(WPEFramework::Plugin::DisplaySettings& plugin,
+                              bool value)
+    {
+        plugin.isCecEnabled = value;
+    }
+
     static void SetDeviceDetected(WPEFramework::Plugin::DisplaySettings& plugin, bool value)
     {
         plugin.m_hdmiCecAudioDeviceDetected = value;
@@ -1715,6 +1727,92 @@ TEST_F(DisplaySettingsAudioTest, EnumMappingMatrixCoversAudioAndZoomValues)
             .WillByDefault(DoAll(SetArgReferee<1>(zoom), Return(Core::ERROR_NONE)));
         Call("getZoomSetting", "{\"videoDisplay\":\"HDMI0\"}");
     }
+}
+
+TEST_F(DisplaySettingsAudioTest, SadStateAndTimerMatrixCoversRetries)
+{
+    InitPlugin();
+
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, true);
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+    ON_CALL(*audioMock, GetStereoAuto(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(0), Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, GetStereoMode(_, _, _))
+        .WillByDefault(DoAll(
+            SetArgReferee<1>(Audio::AUDIO_STEREO_STEREO),
+            Return(Core::ERROR_NONE)));
+
+    for (const int sadState : {
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UNKNOWN,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_RECEIVED,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_CLEARED}) {
+        DisplaySettingsL1TestAccess::SetSadState(*plugin, sadState);
+        DisplaySettingsL1TestAccess::CheckSad(*plugin);
+    }
+
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, false);
+    DisplaySettingsL1TestAccess::CheckSad(*plugin);
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, true);
+    DisplaySettingsL1TestAccess::CheckSad(*plugin);
+}
+
+TEST_F(DisplaySettingsAudioTest, ArcPowerAndDetectionTimerMatrix)
+{
+    InitPlugin();
+
+    DisplaySettingsL1TestAccess::SetSubscribed(*plugin, true);
+    DisplaySettingsL1TestAccess::SetDeviceDetected(*plugin, true);
+    for (const int powerState : {
+             Plugin::DisplaySettings::AUDIO_DEVICE_POWER_STATE_UNKNOWN,
+             Plugin::DisplaySettings::AUDIO_DEVICE_POWER_STATE_REQUEST,
+             Plugin::DisplaySettings::AUDIO_DEVICE_POWER_STATE_STANDBY,
+             Plugin::DisplaySettings::AUDIO_DEVICE_POWER_STATE_ON}) {
+        DisplaySettingsL1TestAccess::SetPowerState(*plugin, powerState);
+        DisplaySettingsL1TestAccess::CheckAudioPower(*plugin);
+    }
+
+    for (int retry = 0; retry < 6; ++retry) {
+        DisplaySettingsL1TestAccess::CheckAudioPower(*plugin);
+    }
+
+    DisplaySettingsL1TestAccess::SetDeviceDetected(*plugin, false);
+    DisplaySettingsL1TestAccess::CheckAudioDetection(*plugin);
+    DisplaySettingsL1TestAccess::SetDeviceDetected(*plugin, true);
+    DisplaySettingsL1TestAccess::CheckAudioDetection(*plugin);
+
+    DisplaySettingsL1TestAccess::SetSubscribed(*plugin, false);
+    DisplaySettingsL1TestAccess::SetCecEnabled(*plugin, false);
+    DisplaySettingsL1TestAccess::CheckCec(*plugin);
+    DisplaySettingsL1TestAccess::WarmupExpired(*plugin);
+    DisplaySettingsL1TestAccess::Timer(*plugin);
+}
+
+TEST_F(DisplaySettingsAudioTest, HdrResolutionAndDefaultPortMatrix)
+{
+    InitPlugin();
+
+    const std::vector<int32_t> masks = {
+        0, 1, 2, 4, 8, 16, 32, 0x7FFFFFFF,
+    };
+    for (const int32_t mask : masks) {
+        ON_CALL(*videoPortMock, GetTVHDRCapabilities(_, _))
+            .WillByDefault(DoAll(SetArgReferee<1>(mask), Return(Core::ERROR_NONE)));
+        ON_CALL(*videoPortMock, GetTVSupportedResolutions(_, _))
+            .WillByDefault(DoAll(SetArgReferee<1>(mask), Return(Core::ERROR_NONE)));
+        ON_CALL(*videoDeviceMock, GetHDRCapabilities(_, _))
+            .WillByDefault(DoAll(SetArgReferee<1>(mask), Return(Core::ERROR_NONE)));
+        Call("getTvHDRSupport", "{\"videoDisplay\":\"HDMI0\"}");
+        Call("getTVHDRCapabilities", "{\"videoDisplay\":\"HDMI0\"}");
+        Call("getSupportedTvResolutions", "{\"videoDisplay\":\"HDMI0\"}");
+    }
+
+    Call("getConnectedVideoDisplays", "{}");
+    Call("getSupportedResolutions", "{}");
+    Call("getCurrentResolution", "{}");
+    Call("getDefaultResolution", "{}");
+    Call("getActiveInput", "{}");
 }
 
 // ===========================================================================

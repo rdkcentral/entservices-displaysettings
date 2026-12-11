@@ -1716,3 +1716,68 @@ TEST_F(DisplaySettingsL2Test, AudioEncodingMatrixCoversEveryMapping)
             parameters, result));
     }
 }
+
+TEST_F(DisplaySettingsL2Test, VideoCapabilityBitMatrix)
+{
+    const std::vector<int> masks = {
+        0, dsHDRSTANDARD_HDR10, dsHDRSTANDARD_HLG,
+        dsHDRSTANDARD_HDR10 | dsHDRSTANDARD_HLG, 0x3F, 0x7FFFFFFF,
+    };
+
+    for (const int mask : masks) {
+        EXPECT_CALL(*p_dsVideoPortHalMock,
+                    dsGetTVHDRCapabilities(::testing::_, ::testing::_))
+            .WillOnce(::testing::Invoke(
+                [mask](intptr_t, int* capabilities) {
+                    *capabilities = mask;
+                    return dsERR_NONE;
+                }));
+
+        JsonObject parameters;
+        parameters["videoDisplay"] = "HDMI0";
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, "getTvHDRSupport",
+            parameters, result));
+    }
+}
+
+TEST_F(DisplaySettingsL2Test, AudioDuckingAndBoolBoundaryMatrix)
+{
+    const std::vector<std::pair<const char*, JsonObject>> calls = [&]() {
+        std::vector<std::pair<const char*, JsonObject>> values;
+        JsonObject mute;
+        mute["mode"] = "mute";
+        mute["mute"] = true;
+        mute["audioPort"] = "HDMI0";
+        values.emplace_back("setAudioDucking", mute);
+
+        JsonObject attenuate;
+        attenuate["mode"] = "attenuate";
+        attenuate["enable"] = true;
+        attenuate["relative"] = true;
+        attenuate["volume"] = 0.0;
+        attenuate["audioPort"] = "HDMI0";
+        values.emplace_back("setAudioDucking", attenuate);
+        attenuate["volume"] = 1.0;
+        values.emplace_back("setAudioDucking", attenuate);
+        return values;
+    }();
+
+    for (const auto& call : calls) {
+        JsonObject parameters = call.second;
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, call.first, parameters, result));
+    }
+
+    for (const char* port : {"HDMI0", "SPDIF0", "HDMI_ARC0"}) {
+        JsonObject parameters;
+        parameters["audioPort"] = port;
+        parameters["enable"] = false;
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, "setEnableAudioPort",
+            parameters, result));
+    }
+}
