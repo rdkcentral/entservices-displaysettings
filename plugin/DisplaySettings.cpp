@@ -16,7 +16,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  **/
-
 // I have put several "TODO(MROLLINS)" in the code below to mark areas of concern I encountered
 //   when refactoring the servicemanager's version of displaysettings into this new thunder plugin format
 
