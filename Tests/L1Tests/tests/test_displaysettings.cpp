@@ -133,6 +133,19 @@ Exchange::IDeviceSettings::VideoPortPortConfig MakeVideoPort(VideoPortApi::Video
 
 class WPEFramework::Plugin::DisplaySettingsL1TestAccess {
 public:
+    static void InitAudioPorts(WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.InitAudioPorts();
+    }
+
+    static void StartSadTimer(WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        std::lock_guard<std::mutex> lock(plugin.m_callMutex);
+        if (!plugin.m_SADDetectionTimer.isActive()) {
+            plugin.m_SADDetectionTimer.start(3000);
+        }
+    }
+
     static void ProcessArcInitiation(WPEFramework::Plugin::DisplaySettings& plugin, const JsonObject& parameters)
     {
         plugin.processARCInitiationEvent(parameters);
@@ -1959,6 +1972,59 @@ TEST_F(DisplaySettingsAudioTest, ArcPowerAndDetectionTimerMatrix)
     DisplaySettingsL1TestAccess::Timer(*plugin);
 }
 
+TEST_F(DisplaySettingsAudioTest, ShortAudioDescriptorCoversTimerAndRoutingAlternates)
+{
+    InitPlugin();
+    ON_CALL(*audioMock, EnableARC(_, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    ON_CALL(*audioMock, SetSAD(_, _, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+
+    JsonArray descriptors;
+    descriptors.Add(0x107);
+    descriptors.Add(0x30A);
+    JsonObject sad;
+    sad["shortAudioDescriptor"] = descriptors;
+
+    DisplaySettingsL1TestAccess::SetArcState(
+        *plugin, Plugin::DisplaySettings::ARC_STATE_ARC_INITIATED);
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+    DisplaySettingsL1TestAccess::SetSadState(
+        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
+    DisplaySettingsL1TestAccess::StartSadTimer(*plugin);
+
+    ON_CALL(*audioMock, GetStereoAuto(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(1),
+                             Return(Core::ERROR_NONE)));
+    DisplaySettingsL1TestAccess::ShortAudioDescriptor(*plugin, sad);
+
+    DisplaySettingsL1TestAccess::SetSadState(
+        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, true);
+    ON_CALL(*audioMock, GetStereoAuto(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(0),
+                             Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, GetStereoMode(_, _, _))
+        .WillByDefault(DoAll(
+            SetArgReferee<1>(Audio::AUDIO_STEREO_PASSTHROUGH),
+            Return(Core::ERROR_NONE)));
+    DisplaySettingsL1TestAccess::ShortAudioDescriptor(*plugin, sad);
+
+    DisplaySettingsL1TestAccess::SetSadState(
+        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
+    ON_CALL(*audioMock, GetStereoAuto(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetStereoMode(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetStereoMode(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetSAD(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, EnableARC(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    DisplaySettingsL1TestAccess::ShortAudioDescriptor(*plugin, sad);
+}
+
 TEST_F(DisplaySettingsAudioTest, HdrResolutionAndDefaultPortMatrix)
 {
     InitPlugin();
@@ -2117,6 +2183,172 @@ TEST_F(DisplaySettingsAudioTest, CacheHitAndPopulatedIteratorBranches)
     Call("getConnectedVideoDisplays", "{}");
     Call("getConnectedAudioPorts", "{}");
     Call("getConnectedAudioPorts", "{}");
+}
+
+TEST_F(DisplaySettingsAudioTest, SoundModeMatrixCoversPortAndFailureAlternates)
+{
+    const auto invoke = [this](const char* port, const char* mode,
+                               bool persist) {
+        JsonObject parameters;
+        parameters["audioPort"] = port;
+        parameters["soundMode"] = mode;
+        parameters["persist"] = persist;
+        std::string params;
+        parameters.ToString(params);
+        const std::string response = Call("setSoundMode", params);
+        JsonObject result;
+        EXPECT_TRUE(result.FromString(response));
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    ON_CALL(*audioMock, SetStereoAuto(_, _, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    ON_CALL(*audioMock, SetStereoMode(_, _, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    InitPlugin();
+
+    const std::vector<const char*> modes = {
+        "mono", "stereo", "surround", "passthru",
+        "dolbydigital", "dolbydigitalplus",
+        "dolby digital 5.1", "auto"
+    };
+    for (const char* mode : modes) {
+        invoke("HDMI0", mode, true);
+        invoke("SPDIF0", mode, false);
+        invoke("HEADPHONE0", mode, true);
+    }
+
+    SetArcConnected(true);
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, true);
+    DisplaySettingsL1TestAccess::SetDeviceType(
+        *plugin, static_cast<int>(Audio::AudioARCType::AUDIO_ARCTYPE_ARC));
+    for (const char* mode : {"stereo", "surround", "passthru", "auto"}) {
+        DisplaySettingsL1TestAccess::SetSadState(
+            *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_CLEARED);
+        invoke("HDMI_ARC0", mode, true);
+    }
+
+    DisplaySettingsL1TestAccess::SetSadState(
+        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED);
+    DisplaySettingsL1TestAccess::SetDeviceType(
+        *plugin, static_cast<int>(Audio::AudioARCType::AUDIO_ARCTYPE_EARC));
+    invoke("HDMI_ARC0", "auto", false);
+
+    ON_CALL(*audioMock, SetStereoMode(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    invoke("HDMI0", "stereo", false);
+    ON_CALL(*videoPortMock, GetVideoPortDisplaySurroundMode(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    invoke("HDMI0", "auto", true);
+
+    JsonObject omitted;
+    omitted["soundMode"] = "stereo";
+    std::string omittedParams;
+    omitted.ToString(omittedParams);
+    Call("setSoundMode", omittedParams);
+}
+
+TEST_F(DisplaySettingsAudioTest, SoundModeGetterCoversEveryStereoAndConnectionAlternate)
+{
+    const std::vector<StereoMode> modes = {
+        Audio::AUDIO_STEREO_MONO,
+        Audio::AUDIO_STEREO_STEREO,
+        Audio::AUDIO_STEREO_SURROUND,
+        Audio::AUDIO_STEREO_DD,
+        Audio::AUDIO_STEREO_DDPLUS,
+        Audio::AUDIO_STEREO_PASSTHROUGH
+    };
+    InitPlugin();
+
+    for (size_t index = 0; index < modes.size(); ++index) {
+        SetStereoMode(kHdmiHandle, modes[index]);
+        SetStereoAuto(kHdmiHandle, static_cast<int32_t>(index == 2));
+        (void)SoundMode("{\"audioPort\":\"HDMI0\"}");
+    }
+
+    SetHdmiConnected(false);
+    (void)SoundMode("{\"audioPort\":\"HDMI0\"}");
+    (void)SoundMode("{\"audioPort\":\"SPDIF0\"}");
+    (void)SoundMode("{\"audioPort\":\"HEADPHONE0\"}");
+    SetArcConnected(false);
+    (void)SoundMode("{\"audioPort\":\"HDMI_ARC0\"}");
+
+    ON_CALL(*audioMock, GetStereoMode(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetStereoAuto(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    (void)SoundMode("{\"audioPort\":\"HDMI0\"}");
+}
+
+TEST_F(DisplaySettingsAudioTest, AudioControlAndDisplayBranchMatrix)
+{
+    ON_CALL(*audioMock, EnableAudioPort(_, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    ON_CALL(*audioMock, SetAudioDucking(_, _, _, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    InitPlugin();
+
+    DisplaySettingsL1TestAccess::InitAudioPorts(*plugin);
+
+    const std::vector<std::string> ducking = {
+        "{\"audioPort\":\"HDMI0\",\"mode\":\"mute\",\"mute\":true}",
+        "{\"audioPort\":\"HDMI0\",\"mode\":\"mute\",\"mute\":false}",
+        "{\"audioPort\":\"HDMI0\",\"mode\":\"attenuate\",\"enable\":true,"
+            "\"relative\":true,\"volume\":0.0}",
+        "{\"audioPort\":\"HDMI0\",\"mode\":\"attenuate\",\"enable\":false,"
+            "\"relative\":false,\"volume\":1.0}",
+        "{\"audioPort\":\"HDMI0\",\"mode\":\"raw\",\"action\":\"start\","
+            "\"duckingType\":\"relative\",\"level\":0}",
+        "{\"audioPort\":\"HDMI0\",\"mode\":\"raw\",\"action\":\"stop\","
+            "\"duckingType\":\"absolute\",\"level\":100}"
+    };
+    for (const std::string& parameters : ducking) {
+        Call("setAudioDucking", parameters);
+    }
+
+    ON_CALL(*audioMock, IsAudioMuted(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(true), Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, SetAudioMute(_, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    Call("setEnableAudioPort",
+         "{\"audioPort\":\"HDMI0\",\"enable\":true}");
+    ON_CALL(*audioMock, EnableAudioPort(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("setEnableAudioPort",
+         "{\"audioPort\":\"HDMI0\",\"enable\":false}");
+
+    const std::vector<VideoDevice::VideoZoom> zooms = {
+        VideoDevice::DS_VIDEO_DEVICE_ZOOM_NONE,
+        VideoDevice::DS_VIDEO_DEVICE_ZOOM_FULL,
+        VideoDevice::DS_VIDEO_DEVICE_ZOOM_LB_16_9,
+        VideoDevice::DS_VIDEO_DEVICE_ZOOM_LB_14_9,
+        VideoDevice::DS_VIDEO_DEVICE_ZOOM_CCO,
+        VideoDevice::DS_VIDEO_DEVICE_ZOOM_PAN_SCAN,
+        VideoDevice::DS_VIDEO_DEVICE_ZOOM_PLATFORM,
+        VideoDevice::DS_VIDEO_DEVICE_ZOOM_16_9_ZOOM,
+        VideoDevice::DS_VIDEO_DEVICE_ZOOM_PILLARBOX_4_3,
+        VideoDevice::DS_VIDEO_DEVICE_ZOOM_WIDE_4_3,
+        VideoDevice::DS_VIDEO_DEVICE_ZOOM_UNKNOWN
+    };
+    for (const auto zoom : zooms) {
+        ON_CALL(*videoDeviceMock, GetVideoDeviceDFC(_, _))
+            .WillByDefault(DoAll(SetArgReferee<1>(zoom),
+                                 Return(Core::ERROR_NONE)));
+        Call("getZoomSetting", "{}");
+    }
+    ON_CALL(*videoDeviceMock, GetVideoDeviceDFC(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getZoomSetting", "{}");
+
+    for (const char* codec : {
+             "MPEGH-Part2", "HEVC", "MPEG4-Part10", "H264", "MPEG2",
+             "unsupported"}) {
+        JsonObject parameters;
+        parameters["codec"] = codec;
+        std::string params;
+        parameters.ToString(params);
+        Call("getVideoCodecInfo", params);
+    }
 }
 
 // ===========================================================================
