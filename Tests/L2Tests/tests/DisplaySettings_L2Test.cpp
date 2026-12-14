@@ -42,8 +42,8 @@ public:
     static void LoadDeviceSettingsConfiguration(
         WPEFramework::Plugin::DisplaySettings& plugin)
     {
-        std::vector<AudioPortEntry> audioEntries;
-        std::vector<VideoPortEntry> videoEntries;
+        std::vector<WPEFramework::Plugin::AudioPortEntry> audioEntries;
+        std::vector<WPEFramework::Plugin::VideoPortEntry> videoEntries;
         (void)plugin.getAudioPortEntries(audioEntries);
         (void)plugin.getVideoPortEntries(videoEntries);
     }
