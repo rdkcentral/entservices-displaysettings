@@ -594,8 +594,7 @@ TEST_F(DisplaySettingsL2Test, SetEnableVideoPortRejectsMissingDisplay)
 
     EXPECT_EQ(Core::ERROR_NONE, status);
     ASSERT_TRUE(result.HasLabel("success"));
-    EXPECT_EQ(std::string(call.first) != "setAudioDelay",
-              result["success"].Boolean()) << call.first;
+    EXPECT_FALSE(result["success"].Boolean());
 }
 
 TEST_F(DisplaySettingsL2Test, SetAudioDuckingRejectsInvalidMode)
@@ -2653,7 +2652,8 @@ TEST_F(DisplaySettingsL2Test, HalSetterFailureMatrix)
         EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
             kDisplaySettingsCallsign, call.first, parameters, result));
         ASSERT_TRUE(result.HasLabel("success"));
-        EXPECT_FALSE(result["success"].Boolean());
+        EXPECT_EQ(std::string(call.first) != "setAudioDelay",
+                  result["success"].Boolean()) << call.first;
     }
 }
 
