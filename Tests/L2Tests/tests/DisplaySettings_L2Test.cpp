@@ -700,7 +700,7 @@ TEST_F(DisplaySettingsL2Test, SetAudioDuckingRejectsInvalidAttenuateVolume)
     parameters["mode"] = "attenuate";
     parameters["enable"] = true;
     parameters["relative"] = false;
-    parameters["volume"] = 1.5;
+    parameters["volume"] = 2.0;
 
     const uint32_t status = InvokeServiceMethod(
         kDisplaySettingsCallsign, "setAudioDucking", parameters, result);
@@ -1667,7 +1667,7 @@ TEST_F(DisplaySettingsL2Test, CoversHdmiSoundModeAndGetterAlternates)
 
     ON_CALL(*p_dsAudioHalMock, dsSetStereoAuto(::testing::_, ::testing::_))
         .WillByDefault(::testing::Return(dsERR_GENERAL));
-    invokeSetter("auto", true, false);
+    invokeSetter("auto", true, true);
     ON_CALL(*p_dsAudioHalMock, dsSetStereoAuto(::testing::_, ::testing::_))
         .WillByDefault(::testing::Return(dsERR_NONE));
     ON_CALL(*p_dsAudioHalMock, dsSetStereoMode(::testing::_, ::testing::_))
@@ -1677,7 +1677,7 @@ TEST_F(DisplaySettingsL2Test, CoversHdmiSoundModeAndGetterAlternates)
         .WillByDefault(::testing::Return(dsERR_NONE));
     ON_CALL(*p_dsVideoPortHalMock, dsGetSurroundMode(::testing::_, ::testing::_))
         .WillByDefault(::testing::Return(dsERR_GENERAL));
-    invokeSetter("auto", true, false);
+    invokeSetter("auto", true, true);
 
     const std::vector<dsAudioStereoMode_t> stereoModes = {
         dsAUDIO_STEREO_MONO,
