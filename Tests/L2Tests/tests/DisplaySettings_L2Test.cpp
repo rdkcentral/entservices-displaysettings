@@ -1677,7 +1677,7 @@ TEST_F(DisplaySettingsL2Test, CoversHdmiSoundModeAndGetterAlternates)
         .WillByDefault(::testing::Return(dsERR_NONE));
     ON_CALL(*p_dsVideoPortHalMock, dsGetSurroundMode(::testing::_, ::testing::_))
         .WillByDefault(::testing::Return(dsERR_GENERAL));
-    invokeSetter("auto", true, true);
+    invokeSetter("auto", true, false);
 
     const std::vector<dsAudioStereoMode_t> stereoModes = {
         dsAUDIO_STEREO_MONO,
