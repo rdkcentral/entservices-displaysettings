@@ -766,7 +766,7 @@ jobs:
           cmake --install build/ds-hal
           PATH=$GITHUB_WORKSPACE/install/usr/bin:${PATH} \
           LD_LIBRARY_PATH=$GITHUB_WORKSPACE/install/usr/lib:$GITHUB_WORKSPACE/install/usr/lib/wpeframework/plugins:${LD_LIBRARY_PATH} \
-          GTEST_FILTER='DisplaySettingsL2Test.CoversTvProfileArcAndAudioBranches' \
+          GTEST_FILTER='DisplaySettingsL2Test.CoversTv*' \
           RdkServicesL2Test
           cp -f "$PWD/rdkL2TestResults.json" \
             "$GITHUB_WORKSPACE/rdkL2TestResultsTvProfile.json"
