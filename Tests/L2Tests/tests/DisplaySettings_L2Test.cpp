@@ -135,6 +135,24 @@ public:
         plugin.onCecEnabledEventHandler(parameters);
     }
 
+    static void SetSystemAudioMode(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        const char* mode)
+    {
+        JsonObject parameters;
+        parameters["audioMode"] = mode;
+        plugin.onSystemAudioModeEventHandler(parameters);
+    }
+
+    static void AudioDeviceConnected(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        bool connected)
+    {
+        JsonObject parameters;
+        parameters["audioDeviceConnected"] = connected ? "true" : "false";
+        plugin.onAudioDeviceConnectedStatusEventHandler(parameters);
+    }
+
     static void StartSadDetectionTimer(
         WPEFramework::Plugin::DisplaySettings& plugin)
     {
@@ -2220,17 +2238,29 @@ TEST_F(DisplaySettingsL2Test, CoversTvProfileArcAndAudioBranches)
         invoke("setSoundMode", parameters);
     }
 
-    for (const int type : {arc, earc}) {
-        for (const int sadState : {
-                 Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED,
-                 Plugin::DisplaySettings::AUDIO_DEVICE_SAD_RECEIVED,
-                 Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED}) {
-            DisplaySettingsL2TestAccess::SetArcState(
-                *displaySettings, true, type, false, sadState);
-            JsonObject enable;
-            enable["audioPort"] = "HDMI_ARC0";
-            enable["enable"] = true;
-            invoke("setEnableAudioPort", enable);
+    const std::vector<int> types = {0, arc, earc};
+    const std::vector<int> sadStates = {
+        Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UNKNOWN,
+        Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED,
+        Plugin::DisplaySettings::AUDIO_DEVICE_SAD_RECEIVED,
+        Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED,
+        Plugin::DisplaySettings::AUDIO_DEVICE_SAD_CLEARED
+    };
+    for (const int type : types) {
+        for (const int sadState : sadStates) {
+            for (const bool connected : {false, true}) {
+                for (const bool audioEnabled : {false, true}) {
+                    for (const bool enable : {false, true}) {
+                        DisplaySettingsL2TestAccess::SetArcState(
+                            *displaySettings, connected, type,
+                            audioEnabled, sadState);
+                        JsonObject request;
+                        request["audioPort"] = "HDMI_ARC0";
+                        request["enable"] = enable;
+                        invoke("setEnableAudioPort", request);
+                    }
+                }
+            }
         }
     }
 
@@ -2251,7 +2281,54 @@ TEST_F(DisplaySettingsL2Test, CoversTvProfileArcAndAudioBranches)
         sad["shortAudioDescriptor"] = descriptors;
         DisplaySettingsL2TestAccess::ProcessShortAudioDescriptor(
             *displaySettings, sad);
+
+        DisplaySettingsL2TestAccess::SetArcState(
+            *displaySettings, true, arc, audioEnabled,
+            Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED, true);
+        DisplaySettingsL2TestAccess::CheckSadUpdate(*displaySettings);
+        DisplaySettingsL2TestAccess::SetArcState(
+            *displaySettings, true, arc, audioEnabled,
+            Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED, false);
+        DisplaySettingsL2TestAccess::CheckSadUpdate(*displaySettings);
     }
+
+    ON_CALL(*p_dsAudioHalMock, dsGetSupportedARCTypes(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke([](intptr_t, int* types) {
+            *types = 3;
+            return dsERR_NONE;
+        }));
+    for (const char* power : {"0", "1", "2", "invalid"}) {
+        JsonObject status;
+        status["powerStatus"] = power;
+        DisplaySettingsL2TestAccess::ProcessPowerStatus(
+            *displaySettings, status);
+    }
+
+    DisplaySettingsL2TestAccess::SetCecEnabled(*displaySettings, true);
+    for (const int routingState : {
+             Plugin::DisplaySettings::ARC_STATE_ARC_TERMINATED,
+             Plugin::DisplaySettings::ARC_STATE_ARC_INITIATED}) {
+        DisplaySettingsL2TestAccess::SetArcRoutingState(
+            *displaySettings, routingState);
+        DisplaySettingsL2TestAccess::SetArcState(
+            *displaySettings, false, 0, false,
+            Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UNKNOWN);
+        for (int retry = 0; retry < 4; ++retry) {
+            DisplaySettingsL2TestAccess::CheckArcDeviceConnected(
+                *displaySettings);
+        }
+    }
+
+    DisplaySettingsL2TestAccess::SetSystemAudioMode(
+        *displaySettings, "On");
+    DisplaySettingsL2TestAccess::SetSystemAudioMode(
+        *displaySettings, "Off");
+    DisplaySettingsL2TestAccess::SetSystemAudioMode(
+        *displaySettings, "Invalid");
+    DisplaySettingsL2TestAccess::AudioDeviceConnected(
+        *displaySettings, true);
+    DisplaySettingsL2TestAccess::AudioDeviceConnected(
+        *displaySettings, false);
 
     DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
 
@@ -2269,6 +2346,29 @@ TEST_F(DisplaySettingsL2Test, CoversTvProfileArcAndAudioBranches)
         delay["audioPort"] = port;
         delay["audioDelay"] = "10";
         invoke("setAudioDelay", delay);
+    }
+
+    ON_CALL(*p_dsAudioHalMock, dsAudioEnableARC(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsAudioSetSAD(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsGetStereoAuto(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsGetStereoMode(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsSetStereoAuto(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    ON_CALL(*p_dsAudioHalMock, dsSetStereoMode(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    for (const int sadState : {
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_RECEIVED,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED}) {
+        DisplaySettingsL2TestAccess::SetArcState(
+            *displaySettings, true, arc, false, sadState);
+        JsonObject enable;
+        enable["audioPort"] = "HDMI_ARC0";
+        enable["enable"] = true;
+        invoke("setEnableAudioPort", enable);
     }
 
     JsonObject atmos;
