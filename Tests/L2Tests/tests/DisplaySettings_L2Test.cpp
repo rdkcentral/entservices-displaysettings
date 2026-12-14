@@ -2652,7 +2652,7 @@ TEST_F(DisplaySettingsL2Test, HalSetterFailureMatrix)
         EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
             kDisplaySettingsCallsign, call.first, parameters, result));
         ASSERT_TRUE(result.HasLabel("success"));
-        EXPECT_EQ(std::string(call.first) != "setAudioDelay",
+        EXPECT_EQ(std::string(call.first) == "setAudioDelay",
                   result["success"].Boolean()) << call.first;
     }
 }
