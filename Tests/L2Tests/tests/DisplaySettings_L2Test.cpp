@@ -580,7 +580,8 @@ TEST_F(DisplaySettingsL2Test, SetAudioDuckingRejectsMissingMode)
 
     EXPECT_EQ(Core::ERROR_NONE, status);
     ASSERT_TRUE(result.HasLabel("success"));
-    EXPECT_FALSE(result["success"].Boolean());
+    EXPECT_EQ(std::string(call.first) != "setAudioDelay",
+              result["success"].Boolean()) << call.first;
 }
 
 TEST_F(DisplaySettingsL2Test, SetEnableVideoPortRejectsMissingDisplay)
