@@ -336,13 +336,6 @@ jobs:
           &&
           cp -r "$GITHUB_WORKSPACE/rdk-halif-device_settings/include/." "$GITHUB_WORKSPACE/install/usr/include/"
 
-      - name: Install combined DeviceSettings L2 configuration
-        run: |
-          cp "$GITHUB_WORKSPACE/entservices-displaysettings/Tests/L2Tests/configs/dsAudioSettings.cpp" \
-            "$GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/devicesettings/Configs/TV/dsAudioSettings.cpp"
-          cp "$GITHUB_WORKSPACE/entservices-displaysettings/Tests/L2Tests/configs/dsVideoPortSettings.cpp" \
-            "$GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/devicesettings/Configs/TV/dsVideoPortSettings.cpp"
-
       - name: Build ds-hal stub
         run: >
           cmake
@@ -350,6 +343,7 @@ jobs:
           -B build/ds-hal
           -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/install/usr"
           -DCMAKE_CXX_FLAGS="-I $GITHUB_WORKSPACE/install/usr/include"
+          -DUSE_DS_STB_CONFIGS=ON
           &&
           cmake --build build/ds-hal -j8
           &&
@@ -760,6 +754,24 @@ jobs:
           cp -rf $(pwd)/rdkL2TestResults.json $GITHUB_WORKSPACE/rdkL2TestResultsWithValgrind.json &&
           rm -rf $(pwd)/rdkL2TestResults.json
 
+      - name: Run TV-profile L2 coverage pass
+        if: ${{ matrix.coverage == 'with-coverage' && !env.ACT && inputs.caller_source != 'testframework' }}
+        run: |
+          cmake -S "$GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/devicesettings" \
+            -B build/ds-hal \
+            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/install/usr" \
+            -DCMAKE_CXX_FLAGS="-I $GITHUB_WORKSPACE/install/usr/include" \
+            -DUSE_DS_STB_CONFIGS=OFF
+          cmake --build build/ds-hal -j8
+          cmake --install build/ds-hal
+          PATH=$GITHUB_WORKSPACE/install/usr/bin:${PATH} \
+          LD_LIBRARY_PATH=$GITHUB_WORKSPACE/install/usr/lib:$GITHUB_WORKSPACE/install/usr/lib/wpeframework/plugins:${LD_LIBRARY_PATH} \
+          GTEST_FILTER='DisplaySettingsL2Test.CoversTv*' \
+          RdkServicesL2Test
+          cp -f "$PWD/rdkL2TestResults.json" \
+            "$GITHUB_WORKSPACE/rdkL2TestResultsTvProfile.json"
+          rm -f "$PWD/rdkL2TestResults.json"
+
       - name: Generate coverage
         if: ${{ matrix.coverage == 'with-coverage' && !env.ACT && inputs.caller_source != 'testframework' }}
         run: >
@@ -803,5 +815,6 @@ jobs:
             valgrind_log
             rdkL2TestResultsWithoutValgrind.json
             rdkL2TestResultsWithValgrind.json
+            rdkL2TestResultsTvProfile.json
           if-no-files-found: warn
 
