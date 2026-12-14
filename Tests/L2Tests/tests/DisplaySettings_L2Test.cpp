@@ -37,7 +37,7 @@ constexpr const char* kDisplaySettingsCallsign = "org.rdk.DisplaySettings.1";
 constexpr const char* kDisplaySettingsV2Callsign = "org.rdk.DisplaySettings.2";
 }
 
-class WPEFramework::Plugin::DisplaySettingsL2TestAccess {
+class DisplaySettingsL2TestAccess {
 public:
     static void LoadDeviceSettingsConfiguration(
         WPEFramework::Plugin::DisplaySettings& plugin)
@@ -320,8 +320,6 @@ public:
     }
 
 };
-
-using DisplaySettingsL2TestAccess = WPEFramework::Plugin::DisplaySettingsL2TestAccess;
 
 class DisplaySettingsL2Test : public L2TestMocks {
 protected:

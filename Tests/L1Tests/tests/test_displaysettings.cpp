@@ -131,7 +131,7 @@ Exchange::IDeviceSettings::VideoPortPortConfig MakeVideoPort(VideoPortApi::Video
 
 } // namespace
 
-class WPEFramework::Plugin::DisplaySettingsL1TestAccess {
+class DisplaySettingsL1TestAccess {
 public:
     static void InitAudioPorts(WPEFramework::Plugin::DisplaySettings& plugin)
     {
@@ -424,8 +424,6 @@ public:
         return plugin.m_hdmiInAudioDevicePowerState;
     }
 };
-
-using DisplaySettingsL1TestAccess = WPEFramework::Plugin::DisplaySettingsL1TestAccess;
 
 // ---------------------------------------------------------------------------
 // Test fixture
