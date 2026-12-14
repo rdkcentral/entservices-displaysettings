@@ -29,7 +29,11 @@
 #include <thread>
 #include <vector>
 
+#define private public
+#define protected public
 #include "DisplaySettings.h"
+#undef protected
+#undef private
 
 // Thunder mocks
 #include "FactoriesImplementation.h"

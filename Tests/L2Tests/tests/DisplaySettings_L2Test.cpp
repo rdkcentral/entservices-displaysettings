@@ -24,7 +24,11 @@
 
 #include "L2Tests.h"
 #include "L2TestsMock.h"
+#define private public
+#define protected public
 #include "DisplaySettings.h"
+#undef protected
+#undef private
 
 using namespace WPEFramework;
 
