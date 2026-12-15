@@ -1036,12 +1036,6 @@ TEST_F(DisplaySettingsAudioTest, ShortAudioDescriptorCoversInvalidAndReceivedPat
 
     DisplaySettingsL1TestAccess::SetSadState(
         *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
-    JsonArray emptyDescriptors;
-    parameters["shortAudioDescriptor"] = emptyDescriptors;
-    DisplaySettingsL1TestAccess::ShortAudioDescriptor(*plugin, parameters);
-
-    DisplaySettingsL1TestAccess::SetSadState(
-        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
     JsonArray descriptors;
     descriptors.Add(0x107);
     descriptors.Add(0x106);

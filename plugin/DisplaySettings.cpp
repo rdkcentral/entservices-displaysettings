@@ -6520,7 +6520,6 @@ namespace Plugin {
                     LOGINFO("Total Short Audio Descriptors received from connected ARC device: %d\n", shortAudioDescriptorList.Length());
                     if (shortAudioDescriptorList.Length() <= 0) {
                         LOGERR("Not setting SAD. No SAD returned by connected ARC device\n");
-                        arcAudio->Release();
                         return;
                     }
 

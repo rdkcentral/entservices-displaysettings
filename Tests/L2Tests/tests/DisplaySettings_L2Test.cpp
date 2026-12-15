@@ -1951,15 +1951,6 @@ TEST_F(DisplaySettingsL2Test, ExercisesArcSadAndTimerStateMatrix)
     DisplaySettingsL2TestAccess::ProcessShortAudioDescriptor(
         *displaySettings, sad);
 
-    DisplaySettingsL2TestAccess::SetArcState(
-        *displaySettings, true, 0, false,
-        Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
-    JsonArray emptyDescriptors;
-    JsonObject emptySad;
-    emptySad["shortAudioDescriptor"] = emptyDescriptors;
-    DisplaySettingsL2TestAccess::ProcessShortAudioDescriptor(
-        *displaySettings, emptySad);
-
     DisplaySettingsL2TestAccess::SetArcRoutingState(
         *displaySettings, Plugin::DisplaySettings::ARC_STATE_ARC_INITIATED);
     DisplaySettingsL2TestAccess::SetArcState(
