@@ -307,7 +307,7 @@ jobs:
         with:
           repository: rdkcentral/entservices-helpers
           path: entservices-helpers
-          ref: ${{ env.ENT_SERVICES_HELPERS_COMMIT_SHA }}
+          ref: develop
 
       - name: Build entservices-helpers
         run: >
