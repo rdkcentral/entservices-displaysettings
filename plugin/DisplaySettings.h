@@ -636,7 +636,7 @@ namespace WPEFramework {
         public:
             static DisplaySettings* _instance;
 
-	private:
+	private: 
 	    mutable Core::CriticalSection _adminLock;
 
         };
