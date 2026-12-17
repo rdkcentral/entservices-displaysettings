@@ -1,5 +1,5 @@
 # - Try to find RFC components
-# Once done this will define
+#Once done this will define
 #  RFC_FOUND - System has RFC
 #  RFC_LIBRARIES - The libraries needed to use  RFC
 #  RFC_INCLUDE_DIRS - The headers needed to use RFC
