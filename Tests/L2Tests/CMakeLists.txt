@@ -39,7 +39,9 @@ target_compile_definitions(${MODULE_NAME}
             DEVICESETTINGS_PLUGIN_MOCKS)
 
 target_compile_options(${MODULE_NAME} PRIVATE -Wno-error)
-target_link_libraries(${MODULE_NAME} PRIVATE ${NAMESPACE}Plugins::${NAMESPACE}Plugins)
+target_link_libraries(${MODULE_NAME} PRIVATE
+    ${NAMESPACE}Plugins::${NAMESPACE}Plugins
+    ${NAMESPACE}DisplaySettings)
 
 if (NOT L2_TEST_OOP_RPC)
     find_library(TESTMOCKLIB_LIBRARIES NAMES TestMocklib)
@@ -69,6 +71,7 @@ endif (DSHAL_LIBRARIES)
 
 target_include_directories(
     ${MODULE_NAME} PRIVATE ./
+    ${CMAKE_SOURCE_DIR}/plugin
     ../../../entservices-helpers/helpers
     ../../../entservices-testframework/Tests/mocks
     ../../../entservices-testframework/Tests/mocks/thunder
