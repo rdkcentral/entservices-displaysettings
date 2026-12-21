@@ -1796,6 +1796,89 @@ TEST_F(DisplaySettingsL2Test, CoversHdmiSoundModeAndGetterAlternates)
     }
 }
 
+TEST_F(DisplaySettingsL2Test, TransfersL1SoundAndAudioPortFailureMatrices)
+{
+    Plugin::DisplaySettings* displaySettings =
+        Plugin::DisplaySettings::_instance;
+    ASSERT_NE(displaySettings, nullptr);
+    ASSERT_EQ(Core::ERROR_NONE, DisplaySettingsL2TestAccess::SetPowerState(
+        *displaySettings, Exchange::IPowerManager::POWER_STATE_ON));
+    WaitForEventDispatch();
+
+    const auto setSound = [this](const char* port, const char* mode,
+                                 bool persist, bool expectedSuccess) {
+        JsonObject parameters;
+        parameters["audioPort"] = port;
+        parameters["soundMode"] = mode;
+        parameters["persist"] = persist;
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, "setSoundMode", parameters, result));
+        ASSERT_TRUE(result.HasLabel("success"));
+        EXPECT_EQ(expectedSuccess, result["success"].Boolean())
+            << port << ": " << mode;
+    };
+
+    ON_CALL(*p_dsAudioHalMock, dsSetStereoAuto(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_NONE));
+    ON_CALL(*p_dsAudioHalMock, dsSetStereoMode(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_NONE));
+    for (const char* port : {
+             "HDMI0", "SPDIF0", "SPEAKER0", "HEADPHONE0"}) {
+        if (!DisplaySettingsL2TestAccess::HasAudioPort(
+                *displaySettings, port)) {
+            continue;
+        }
+        for (const char* mode : {
+                 "mono", "stereo", "surround", "passthru",
+                 "dolbydigital", "dolbydigitalplus",
+                 "dolby digital 5.1", "auto"}) {
+            setSound(port, mode, false, true);
+        }
+    }
+    setSound("missing", "stereo", false, false);
+
+    ON_CALL(*p_dsAudioHalMock, dsSetStereoAuto(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    setSound("HDMI0", "auto", true, false);
+    ON_CALL(*p_dsAudioHalMock, dsSetStereoAuto(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_NONE));
+    ON_CALL(*p_dsAudioHalMock, dsSetStereoMode(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    setSound("HDMI0", "stereo", true, false);
+    ON_CALL(*p_dsAudioHalMock, dsSetStereoMode(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_NONE));
+
+    const auto setPort = [this](const char* port, bool enable,
+                                bool expectedSuccess) {
+        JsonObject parameters;
+        parameters["audioPort"] = port;
+        parameters["enable"] = enable;
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, "setEnableAudioPort",
+            parameters, result));
+        ASSERT_TRUE(result.HasLabel("success"));
+        EXPECT_EQ(expectedSuccess, result["success"].Boolean()) << port;
+    };
+
+    ON_CALL(*p_dsAudioHalMock, dsEnableAudioPort(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_NONE));
+    for (const char* port : {
+             "HDMI0", "SPDIF0", "SPEAKER0", "HEADPHONE0"}) {
+        if (!DisplaySettingsL2TestAccess::HasAudioPort(
+                *displaySettings, port)) {
+            continue;
+        }
+        setPort(port, true, true);
+        setPort(port, false, true);
+    }
+    ON_CALL(*p_dsAudioHalMock, dsEnableAudioPort(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    setPort("HDMI0", false, false);
+    setPort("missing", false, false);
+}
+
 TEST_F(DisplaySettingsL2Test, ExercisesAudioEnableArcAndSadStateMatrix)
 {
     Plugin::DisplaySettings* displaySettings =
