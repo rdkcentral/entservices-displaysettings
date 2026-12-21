@@ -2208,6 +2208,9 @@ TEST_F(DisplaySettingsL2Test, CoversTvProfileArcAndAudioBranches)
             *displaySettings, "HDMI_ARC0")) {
         GTEST_SKIP() << "TV DeviceSettings profile not active";
     }
+    ASSERT_EQ(Core::ERROR_NONE, DisplaySettingsL2TestAccess::SetPowerState(
+        *displaySettings, Exchange::IPowerManager::POWER_STATE_ON));
+    WaitForEventDispatch();
 
     ON_CALL(*p_dsAudioHalMock, dsAudioOutIsConnected(::testing::_, ::testing::_))
         .WillByDefault(::testing::Invoke([](intptr_t, bool* connected) {
@@ -2398,6 +2401,23 @@ TEST_F(DisplaySettingsL2Test, CoversTvProfileArcAndAudioBranches)
     JsonObject atmosMode;
     atmosMode["enable"] = true;
     invoke("setAudioAtmosOutputMode", atmosMode);
+
+    ON_CALL(*p_dsVideoDeviceHalMock,
+            dsGetVideoCodecInfo(::testing::_, ::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    for (const char* codec : {
+             "MPEGH-Part2", "HEVC", "MPEG4-Part10", "H264", "MPEG2"}) {
+        JsonObject parameters;
+        parameters["codec"] = codec;
+        invoke("getVideoCodecInfo", parameters);
+    }
+
+    ON_CALL(*p_dsDisplayHalMock,
+            dsGetDisplayAspectRatio(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    JsonObject displayAspect;
+    displayAspect["videoDisplay"] = "Internal0";
+    invoke("getDisplayAspectRatio", displayAspect);
 }
 
 TEST_F(DisplaySettingsL2Test, CoversTvLifecycleAndFailureRemainders)
@@ -2409,6 +2429,9 @@ TEST_F(DisplaySettingsL2Test, CoversTvLifecycleAndFailureRemainders)
             *displaySettings, "HDMI_ARC0")) {
         GTEST_SKIP() << "TV DeviceSettings profile not active";
     }
+    ASSERT_EQ(Core::ERROR_NONE, DisplaySettingsL2TestAccess::SetPowerState(
+        *displaySettings, Exchange::IPowerManager::POWER_STATE_ON));
+    WaitForEventDispatch();
 
     const int arc =
         static_cast<int>(
@@ -3131,6 +3154,22 @@ TEST_F(DisplaySettingsL2Test, AudioDelayDefaultAndUnavailableInterfaceBranches)
     EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
         kDisplaySettingsCallsign, "getAudioDelay",
         emptyParameters, result));
+    JsonObject setDelay;
+    setDelay["audioPort"] = "";
+    setDelay["audioDelay"] = "10";
+    EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setAudioDelay",
+        setDelay, result));
+    JsonObject invalidDelay;
+    invalidDelay["audioPort"] = "HDMI0";
+    invalidDelay["audioDelay"] = "invalid";
+    EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setAudioDelay",
+        invalidDelay, result));
+    invalidDelay["audioDelay"] = "-1";
+    EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+        kDisplaySettingsCallsign, "setAudioDelay",
+        invalidDelay, result));
 
     DeactivateAndWait("org.rdk.DeviceSettings");
 

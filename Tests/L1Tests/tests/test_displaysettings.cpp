@@ -72,6 +72,12 @@ using SurroundMode = VideoPortApi::VideoPortSurroundMode;
 using HdmiInApi    = Exchange::IDeviceSettingsHDMIIn;
 using HdmiInNotification = HdmiInApi::INotification;
 using PortStatusIterator = HdmiInApi::IHDMIInPortConnectionStatusIterator;
+using CodecProfile = VideoDevice::VideoCodecProfileSupport;
+using CodecIterator = VideoDevice::IDeviceSettingsVideoCodecProfileSupportIterator;
+using CodecIteratorImpl = RPC::IteratorType<CodecIterator>;
+using CodecProfile = VideoDevice::VideoCodecProfileSupport;
+using CodecIterator = VideoDevice::IDeviceSettingsVideoCodecProfileSupportIterator;
+using CodecIteratorImpl = RPC::IteratorType<CodecIterator>;
 
 const std::string kDsCallsign    = "org.rdk.DeviceSettings";
 const std::string kPowerCallsign = "org.rdk.PowerManager";
@@ -966,7 +972,14 @@ TEST_F(DisplaySettingsAudioTest, CecHelperCoversActivatedHdmiCecSinkPath)
         ::testing::Eq(std::string("org.rdk.HdmiCecSink"))))
         .WillByDefault(Return(static_cast<void*>(&service)));
 
+    DisplaySettingsL1TestAccess::InitializeHdmiCecClient(*plugin);
+    DisplaySettingsL1TestAccess::SetUpArcRouting(*plugin, true);
+    DisplaySettingsL1TestAccess::SetUpArcRouting(*plugin, false);
+    DisplaySettingsL1TestAccess::RequestSad(*plugin);
+    DisplaySettingsL1TestAccess::RequestPowerStatus(*plugin);
+    DisplaySettingsL1TestAccess::RequestAudioStatus(*plugin);
     EXPECT_FALSE(DisplaySettingsL1TestAccess::SendPowerOn(*plugin));
+    DisplaySettingsL1TestAccess::SendKey(*plugin, 67);
 }
 
 TEST_F(DisplaySettingsAudioTest, ArcInitiationCoversMissingFailureAndSuccessPaths)
@@ -2150,6 +2163,9 @@ TEST_F(DisplaySettingsAudioTest, GetterUnavailableInterfaceAndDelayDiscoveryBran
         .WillByDefault(DoAll(SetArgReferee<1>(true), Return(Core::ERROR_NONE)));
     Call("getAudioDelay", "{}");
     Call("getAudioDelay", "{\"audioPort\":\"\"}");
+    Call("setAudioDelay", "{\"audioPort\":\"\",\"audioDelay\":\"10\"}");
+    Call("setAudioDelay", "{\"audioPort\":\"HDMI0\",\"audioDelay\":\"invalid\"}");
+    Call("setAudioDelay", "{\"audioPort\":\"HDMI0\",\"audioDelay\":\"-1\"}");
 
     DisplaySettingsL1TestAccess::CloseDeviceSettings(*plugin);
     const std::string unavailableParams =
@@ -2309,6 +2325,43 @@ TEST_F(DisplaySettingsAudioTest, SoundModeGetterCoversEveryStereoAndConnectionAl
     (void)SoundMode("{\"audioPort\":\"HDMI0\"}");
 }
 
+TEST_F(DisplaySettingsAudioTest, VideoCodecInfoCoversProfilesAndFailures)
+{
+    ON_CALL(*videoDeviceMock, GetCodecInfo(_, _, _))
+        .WillByDefault(
+            [](const int32_t, const VideoDevice::VideoCodec,
+               CodecIterator*& iterator) -> Core::hresult {
+                const std::list<CodecProfile> profiles = {
+                    {VideoDevice::DS_VIDEO_CODEC_HEVC_PROFILE_MAIN, 4.1F},
+                    {VideoDevice::DS_VIDEO_CODEC_HEVC_PROFILE_MAIN10, 5.2F},
+                    {VideoDevice::DS_VIDEO_CODEC_HEVC_PROFILE_MAIN_STILLPICTURE, 6.3F},
+                    {static_cast<VideoDevice::VideoCodecHEVCProfile>(99), 9.9F}
+                };
+                iterator =
+                    Core::Service<CodecIteratorImpl>::Create<CodecIterator>(
+                        profiles);
+                return Core::ERROR_NONE;
+            });
+    InitPlugin();
+
+    for (const char* codec : {
+             "MPEGH-Part2", "HEVC", "MPEG4-Part10", "H264", "MPEG2"}) {
+        JsonObject parameters;
+        parameters["codec"] = codec;
+        std::string params;
+        parameters.ToString(params);
+        JsonObject result;
+        ASSERT_TRUE(result.FromString(Call("getVideoCodecInfo", params)));
+        EXPECT_TRUE(result.HasLabel("success"));
+        EXPECT_TRUE(result.HasLabel("entries"));
+    }
+
+    ON_CALL(*videoDeviceMock, GetCodecInfo(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getVideoCodecInfo", "{\"codec\":\"HEVC\"}");
+    Call("getVideoCodecInfo", "{\"codec\":\"VP9\"}");
+}
+
 TEST_F(DisplaySettingsAudioTest, AudioControlAndDisplayBranchMatrix)
 {
     ON_CALL(*audioMock, EnableAudioPort(_, _))
@@ -2333,6 +2386,43 @@ TEST_F(DisplaySettingsAudioTest, AudioControlAndDisplayBranchMatrix)
     };
     for (const std::string& parameters : ducking) {
         Call("setAudioDucking", parameters);
+    }
+
+    TEST_F(DisplaySettingsAudioTest, VideoCodecInfoCoversProfilesAndFailurePaths)
+    {
+        ON_CALL(*videoDeviceMock, GetCodecInfo(_, _, _))
+            .WillByDefault(
+                [](const int32_t, const VideoDevice::VideoCodec,
+                   CodecIterator*& iterator) -> Core::hresult {
+                    std::list<CodecProfile> profiles = {
+                        {VideoDevice::DS_VIDEO_CODEC_HEVC_PROFILE_MAIN, 4.1F},
+                        {VideoDevice::DS_VIDEO_CODEC_HEVC_PROFILE_MAIN10, 5.2F},
+                        {VideoDevice::DS_VIDEO_CODEC_HEVC_PROFILE_MAIN_STILLPICTURE, 6.3F},
+                        {static_cast<VideoDevice::VideoCodecHEVCProfile>(99), 9.9F}
+                    };
+                    iterator =
+                        Core::Service<CodecIteratorImpl>::Create<CodecIterator>(
+                            profiles);
+                    return Core::ERROR_NONE;
+                });
+        InitPlugin();
+
+        for (const char* codec : {
+                 "MPEGH-Part2", "HEVC", "MPEG4-Part10", "H264", "MPEG2"}) {
+            JsonObject parameters;
+            parameters["codec"] = codec;
+            std::string params;
+            parameters.ToString(params);
+            JsonObject result;
+            ASSERT_TRUE(result.FromString(Call("getVideoCodecInfo", params)));
+            EXPECT_TRUE(result.HasLabel("success"));
+            EXPECT_TRUE(result.HasLabel("entries"));
+        }
+
+        ON_CALL(*videoDeviceMock, GetCodecInfo(_, _, _))
+            .WillByDefault(Return(Core::ERROR_GENERAL));
+        Call("getVideoCodecInfo", "{\"codec\":\"HEVC\"}");
+        Call("getVideoCodecInfo", "{\"codec\":\"VP9\"}");
     }
 
     ON_CALL(*audioMock, IsAudioMuted(_, _))
@@ -2368,6 +2458,22 @@ TEST_F(DisplaySettingsAudioTest, AudioControlAndDisplayBranchMatrix)
     ON_CALL(*videoDeviceMock, GetVideoDeviceDFC(_, _))
         .WillByDefault(Return(Core::ERROR_GENERAL));
     Call("getZoomSetting", "{}");
+
+    ON_CALL(*videoDeviceMock, SetVideoDeviceDFC(_, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    for (const char* zoom : {
+             "NONE", "FULL", "LB_16_9", "LB_14_9", "CCO",
+             "PAN_SCAN", "PLATFORM", "16_9_ZOOM",
+             "PILLARBOX_4_3", "WIDE_4_3", "unknown"}) {
+        JsonObject parameters;
+        parameters["zoomSetting"] = zoom;
+        std::string params;
+        parameters.ToString(params);
+        Call("setZoomSetting", params);
+    }
+    ON_CALL(*videoDeviceMock, SetVideoDeviceDFC(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("setZoomSetting", "{\"zoomSetting\":\"FULL\"}");
 
     for (const char* codec : {
              "MPEGH-Part2", "HEVC", "MPEG4-Part10", "H264", "MPEG2",
