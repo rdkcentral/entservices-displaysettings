@@ -3018,6 +3018,66 @@ TEST_F(DisplaySettingsL2Test, ExercisesActiveHdmiCecJsonRpcService)
     WaitForEventDispatch();
 }
 
+TEST_F(DisplaySettingsL2Test, RunsDeterministicPowerAndTimerStateMatrix)
+{
+    Plugin::DisplaySettings* displaySettings =
+        Plugin::DisplaySettings::_instance;
+    ASSERT_NE(displaySettings, nullptr);
+
+    const std::vector<Exchange::IPowerManager::PowerState> states = {
+        Exchange::IPowerManager::POWER_STATE_STANDBY,
+        Exchange::IPowerManager::POWER_STATE_ON,
+        Exchange::IPowerManager::POWER_STATE_UNKNOWN
+    };
+    for (const auto current : states) {
+        for (const auto next : states) {
+            DisplaySettingsL2TestAccess::PowerModeChanged(
+                *displaySettings, current, next);
+        }
+    }
+
+    const int arc =
+        static_cast<int>(
+            Exchange::IDeviceSettingsAudio::AudioARCType::AUDIO_ARCTYPE_ARC);
+    for (const bool subscribed : {false, true}) {
+        for (const bool detected : {false, true}) {
+            DisplaySettingsL2TestAccess::SetCecRuntimeState(
+                *displaySettings, subscribed, detected);
+            for (const bool connected : {false, true}) {
+                for (const bool routed : {false, true}) {
+                    for (const int sadState : {
+                             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UNKNOWN,
+                             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED,
+                             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_RECEIVED,
+                             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED,
+                             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_CLEARED}) {
+                        DisplaySettingsL2TestAccess::SetArcState(
+                            *displaySettings, connected, arc, routed,
+                            sadState);
+                        DisplaySettingsL2TestAccess::CheckSadUpdate(
+                            *displaySettings);
+                        DisplaySettingsL2TestAccess::CheckArcDeviceConnected(
+                            *displaySettings);
+                        DisplaySettingsL2TestAccess::CheckCec(
+                            *displaySettings);
+                    }
+                }
+            }
+        }
+    }
+
+    JsonObject power;
+    for (const char* status : {
+             "0", "1", "2", "-1", "3", "invalid", ""}) {
+        power["powerStatus"] = status;
+        DisplaySettingsL2TestAccess::ProcessPowerStatus(
+            *displaySettings, power);
+    }
+    DisplaySettingsL2TestAccess::CECUnavailablePaths(*displaySettings);
+    DisplaySettingsL2TestAccess::QueueAndRequestPaths(*displaySettings);
+    WaitForEventDispatch();
+}
+
 TEST_F(DisplaySettingsL2Test, ExercisesAudioFormatUpdateEvent)
 {
     ASSERT_NE(m_audioFormatUpdateCB, nullptr);

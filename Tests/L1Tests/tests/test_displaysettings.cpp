@@ -2079,6 +2079,59 @@ TEST_F(DisplaySettingsAudioTest, ArcPowerAndDetectionTimerMatrix)
     DisplaySettingsL1TestAccess::Timer(*plugin);
 }
 
+TEST_F(DisplaySettingsAudioTest, RunsDeterministicTimerAndPowerTransitionMatrix)
+{
+    InitPlugin();
+
+    const std::vector<Exchange::IPowerManager::PowerState> states = {
+        Exchange::IPowerManager::POWER_STATE_STANDBY,
+        Exchange::IPowerManager::POWER_STATE_ON,
+        Exchange::IPowerManager::POWER_STATE_UNKNOWN
+    };
+    for (const auto current : states) {
+        for (const auto next : states) {
+            plugin->onPowerModeChanged(current, next);
+        }
+    }
+
+    for (const bool subscribed : {false, true}) {
+        for (const bool detected : {false, true}) {
+            DisplaySettingsL1TestAccess::SetSubscribed(*plugin, subscribed);
+            DisplaySettingsL1TestAccess::SetDeviceDetected(*plugin, detected);
+            for (const bool connected : {false, true}) {
+                DisplaySettingsL1TestAccess::SetDeviceConnected(
+                    *plugin, connected);
+                for (const bool arcEnabled : {false, true}) {
+                    DisplaySettingsL1TestAccess::SetArcEnabled(
+                        *plugin, arcEnabled);
+                    DisplaySettingsL1TestAccess::CheckAudioDetection(*plugin);
+                    DisplaySettingsL1TestAccess::CheckAudioPower(*plugin);
+                    DisplaySettingsL1TestAccess::CheckCec(*plugin);
+                    DisplaySettingsL1TestAccess::Timer(*plugin);
+                }
+            }
+        }
+    }
+
+    for (const int sadState : {
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UNKNOWN,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_RECEIVED,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_CLEARED}) {
+        DisplaySettingsL1TestAccess::SetSadState(*plugin, sadState);
+        DisplaySettingsL1TestAccess::CheckSad(*plugin);
+    }
+
+    JsonObject power;
+    for (const char* status : {
+             "0", "1", "2", "-1", "3", "invalid", ""}) {
+        power["powerStatus"] = status;
+        DisplaySettingsL1TestAccess::AudioDevicePower(*plugin, power);
+    }
+    DisplaySettingsL1TestAccess::WarmupExpired(*plugin);
+}
+
 TEST_F(DisplaySettingsAudioTest, ShortAudioDescriptorCoversTimerAndRoutingAlternates)
 {
     InitPlugin();
