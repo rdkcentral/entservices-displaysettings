@@ -341,10 +341,10 @@ public:
         return plugin.subscribeForHdmiCecSinkEvent(eventName);
     }
 
-    static void StopCecTimersAndSubscriptions(
+    static void ClearCecSubscriptions(
         WPEFramework::Plugin::DisplaySettings& plugin)
     {
-        plugin.stopCecTimeAndUnsubscribeEvent();
+        plugin.m_clientRegisteredEventNames.clear();
     }
 
     static void QueueMessage(WPEFramework::Plugin::DisplaySettings& plugin,
@@ -1116,6 +1116,7 @@ TEST_F(DisplaySettingsAudioTest, CecActiveClientCoversStatusSubscriptionAndInitB
              "reportAudioDevicePowerStatus",
              "reportAudioStatusEvent"}) {
         (void)DisplaySettingsL1TestAccess::SubscribeCecEvent(*plugin, event);
+        DisplaySettingsL1TestAccess::ClearCecSubscriptions(*plugin);
     }
     EXPECT_EQ(Core::ERROR_UNAVAILABLE,
               DisplaySettingsL1TestAccess::SubscribeCecEvent(
@@ -1134,7 +1135,7 @@ TEST_F(DisplaySettingsAudioTest, CecActiveClientCoversStatusSubscriptionAndInitB
     DisplaySettingsL1TestAccess::Timer(*plugin);
     DisplaySettingsL1TestAccess::CheckAudioDetection(*plugin);
     DisplaySettingsL1TestAccess::CheckAudioPower(*plugin);
-    DisplaySettingsL1TestAccess::StopCecTimersAndSubscriptions(*plugin);
+    DisplaySettingsL1TestAccess::ClearCecSubscriptions(*plugin);
 }
 
 TEST_F(DisplaySettingsAudioTest, ArcInitiationCoversMissingFailureAndSuccessPaths)
