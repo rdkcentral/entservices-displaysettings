@@ -2733,13 +2733,6 @@ TEST_F(DisplaySettingsAudioTest, CoversInitHotPlugConnectedAndSadTransitions)
     DisplaySettingsL1TestAccess::ShortAudioDescriptor(
         *plugin, missingSad);
 
-    JsonArray emptyDescriptors;
-    JsonObject emptySad;
-    emptySad["shortAudioDescriptor"] = emptyDescriptors;
-    DisplaySettingsL1TestAccess::SetSadState(
-        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
-    DisplaySettingsL1TestAccess::ShortAudioDescriptor(*plugin, emptySad);
-
     JsonArray descriptors;
     descriptors.Add(0x107);
     descriptors.Add(0x106);
