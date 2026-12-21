@@ -84,6 +84,7 @@ constexpr int32_t kSpdifHandle         = 13;
 constexpr int32_t kHeadphoneHandle     = 14;
 constexpr int32_t kVideoHdmiHandle     = 20;
 constexpr int32_t kVideoInternalHandle = 21;
+constexpr int32_t kDisplayHdmiHandle   = 30;
 
 const SurroundMode kSurroundDdAndDdPlus = static_cast<SurroundMode>(
     VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD | VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DDPLUS);
@@ -126,6 +127,27 @@ Exchange::IDeviceSettings::VideoPortPortConfig MakeVideoPort(VideoPortApi::Video
     info.connectedAudioPortType = static_cast<int32_t>(Audio::AUDIO_PORT_TYPE_HDMI);
     info.connectedAudioPortIndex = 0;
     info.defaultResolution = "720p";
+    return info;
+}
+
+Exchange::IDeviceSettings::VideoPortTypeConfig MakeVideoPortType(VideoPortApi::VideoPort type)
+{
+    Exchange::IDeviceSettings::VideoPortTypeConfig info {};
+    info.typeId = static_cast<int32_t>(type);
+    info.name = "HDMI";
+    return info;
+}
+
+Exchange::IDeviceSettings::VideoPortResolutionConfig MakeVideoPortResolution(
+    const char* name, VideoPortApi::VideoResolution pixelResolution)
+{
+    Exchange::IDeviceSettings::VideoPortResolutionConfig info {};
+    info.name = name;
+    info.pixelResolution = static_cast<int32_t>(pixelResolution);
+    info.aspectRatio = static_cast<int32_t>(VideoPortApi::DS_VIDEO_ASPECT_RATIO_16X9);
+    info.stereoScopicMode = static_cast<int32_t>(VideoPortApi::DS_VIDEO_SSMODE_UNKNOWN);
+    info.frameRate = static_cast<int32_t>(VideoPortApi::DS_VIDEO_FRAMERATE_60);
+    info.interlaced = false;
     return info;
 }
 
@@ -467,7 +489,9 @@ protected:
     // Static DeviceSettings configuration served by GetDeviceSettingConfigs()
     std::vector<Exchange::IDeviceSettings::AudioTypeConfigInfo> audioTypes;
     std::vector<Exchange::IDeviceSettings::AudioPortConfigInfo> audioPorts;
+    std::vector<Exchange::IDeviceSettings::VideoPortTypeConfig> videoPortTypes;
     std::vector<Exchange::IDeviceSettings::VideoPortPortConfig> videoPorts;
+    std::vector<Exchange::IDeviceSettings::VideoPortResolutionConfig> videoPortResolutions;
 
     std::mutex powerMutex;
     std::condition_variable powerCv;
@@ -523,7 +547,13 @@ protected:
             MakeAudioPort(Audio::AUDIO_PORT_TYPE_SPDIF),
             MakeAudioPort(Audio::AUDIO_PORT_TYPE_HEADPHONE),
         };
+        videoPortTypes = { MakeVideoPortType(VideoPortApi::DS_VIDEO_PORT_TYPE_HDMI) };
         videoPorts = { MakeVideoPort(VideoPortApi::DS_VIDEO_PORT_TYPE_HDMI) };
+        videoPortResolutions = {
+            MakeVideoPortResolution("480p60", VideoPortApi::DS_VIDEO_PIXELRES_720X480),
+            MakeVideoPortResolution("720p60", VideoPortApi::DS_VIDEO_PIXELRES_1280X720),
+            MakeVideoPortResolution("1080p60", VideoPortApi::DS_VIDEO_PIXELRES_1920X1080),
+        };
 
         // DSHelper registers an IPlugin::INotification on the shell; report DeviceSettings
         // as already active from inside Register(), as Thunder does.
@@ -563,7 +593,15 @@ protected:
             .WillByDefault([this](Exchange::IDeviceSettings::DeviceSettingConfigs& configs) -> Core::hresult {
                 configs.audioTypes = audioTypes;
                 configs.audioPorts = audioPorts;
+                configs.videoPortTypes = videoPortTypes;
                 configs.videoPorts = videoPorts;
+                configs.videoPortResolutions = videoPortResolutions;
+                return Core::ERROR_NONE;
+            });
+        ON_CALL(*displayMock, GetDisplay(_, _, _))
+            .WillByDefault([](const DisplayApi::DisplayPortType,
+                              const int32_t, int32_t& handle) -> Core::hresult {
+                handle = kDisplayHdmiHandle;
                 return Core::ERROR_NONE;
             });
         ON_CALL(*audioMock, GetAudioPort(_, _, _))
@@ -2404,4 +2442,51 @@ TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_SurroundModeWithoutSurroundCapa
     InitPlugin();
 
     EXPECT_EQ("AUTO (Stereo)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
+}
+
+TEST_F(DisplaySettingsAudioTest, SupportedResolutions_UsesDisplayEdidList)
+{
+    ON_CALL(*displayMock, GetDisplayEdid(kDisplayHdmiHandle, _, _))
+        .WillByDefault([](const int32_t, DisplayApi::DisplayEDID&,
+                          DisplayApi::IDSVideoPortResolutionIterator*& iterator) -> Core::hresult {
+            std::list<DisplayApi::DisplayVideoPortResolution> resolutions;
+            DisplayApi::DisplayVideoPortResolution resolution {};
+            resolution.name = "720p60";
+            resolutions.push_back(resolution);
+            resolution.name = "1080p60";
+            resolutions.push_back(resolution);
+            iterator = Core::Service<RPC::IteratorType<
+                DisplayApi::IDSVideoPortResolutionIterator>>::Create<
+                    DisplayApi::IDSVideoPortResolutionIterator>(resolutions);
+            return Core::ERROR_NONE;
+        });
+    InitPlugin();
+
+    const std::string result = Call(
+        "getSupportedResolutions", "{\"videoDisplay\":\"HDMI0\"}");
+    JsonObject json;
+    ASSERT_TRUE(json.FromString(result)) << result;
+    EXPECT_TRUE(json["success"].Boolean()) << result;
+    const JsonArray resolutions = json["supportedResolutions"].Array();
+    ASSERT_EQ(2u, resolutions.Length());
+    EXPECT_EQ("720p60", resolutions[0].String());
+    EXPECT_EQ("1080p60", resolutions[1].String());
+}
+
+TEST_F(DisplaySettingsAudioTest, SupportedResolutions_FallsBackWhenDisplayEdidFails)
+{
+    ON_CALL(*displayMock, GetDisplayEdid(kDisplayHdmiHandle, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    InitPlugin();
+
+    const std::string result = Call(
+        "getSupportedResolutions", "{\"videoDisplay\":\"HDMI0\"}");
+    JsonObject json;
+    ASSERT_TRUE(json.FromString(result)) << result;
+    EXPECT_TRUE(json["success"].Boolean()) << result;
+    const JsonArray resolutions = json["supportedResolutions"].Array();
+    ASSERT_EQ(3u, resolutions.Length());
+    EXPECT_EQ("480p60", resolutions[0].String());
+    EXPECT_EQ("720p60", resolutions[1].String());
+    EXPECT_EQ("1080p60", resolutions[2].String());
 }
