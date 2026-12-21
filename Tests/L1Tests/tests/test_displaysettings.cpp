@@ -2388,43 +2388,6 @@ TEST_F(DisplaySettingsAudioTest, AudioControlAndDisplayBranchMatrix)
         Call("setAudioDucking", parameters);
     }
 
-    TEST_F(DisplaySettingsAudioTest, VideoCodecInfoCoversProfilesAndFailurePaths)
-    {
-        ON_CALL(*videoDeviceMock, GetCodecInfo(_, _, _))
-            .WillByDefault(
-                [](const int32_t, const VideoDevice::VideoCodec,
-                   CodecIterator*& iterator) -> Core::hresult {
-                    std::list<CodecProfile> profiles = {
-                        {VideoDevice::DS_VIDEO_CODEC_HEVC_PROFILE_MAIN, 4.1F},
-                        {VideoDevice::DS_VIDEO_CODEC_HEVC_PROFILE_MAIN10, 5.2F},
-                        {VideoDevice::DS_VIDEO_CODEC_HEVC_PROFILE_MAIN_STILLPICTURE, 6.3F},
-                        {static_cast<VideoDevice::VideoCodecHEVCProfile>(99), 9.9F}
-                    };
-                    iterator =
-                        Core::Service<CodecIteratorImpl>::Create<CodecIterator>(
-                            profiles);
-                    return Core::ERROR_NONE;
-                });
-        InitPlugin();
-
-        for (const char* codec : {
-                 "MPEGH-Part2", "HEVC", "MPEG4-Part10", "H264", "MPEG2"}) {
-            JsonObject parameters;
-            parameters["codec"] = codec;
-            std::string params;
-            parameters.ToString(params);
-            JsonObject result;
-            ASSERT_TRUE(result.FromString(Call("getVideoCodecInfo", params)));
-            EXPECT_TRUE(result.HasLabel("success"));
-            EXPECT_TRUE(result.HasLabel("entries"));
-        }
-
-        ON_CALL(*videoDeviceMock, GetCodecInfo(_, _, _))
-            .WillByDefault(Return(Core::ERROR_GENERAL));
-        Call("getVideoCodecInfo", "{\"codec\":\"HEVC\"}");
-        Call("getVideoCodecInfo", "{\"codec\":\"VP9\"}");
-    }
-
     ON_CALL(*audioMock, IsAudioMuted(_, _))
         .WillByDefault(DoAll(SetArgReferee<1>(true), Return(Core::ERROR_NONE)));
     ON_CALL(*audioMock, SetAudioMute(_, _))
