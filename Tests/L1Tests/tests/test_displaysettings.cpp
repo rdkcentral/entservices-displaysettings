@@ -249,6 +249,44 @@ public:
         plugin.onTimer();
     }
 
+    static void HdmiHotPlug(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        int port, bool connected)
+    {
+        plugin.OnDSHDMIInEventHotPlug(port, connected);
+    }
+
+    static void AudioOutHotPlug(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        int portType, bool connected)
+    {
+        plugin.OnDSAudioOutHotPlug(portType, 0, connected);
+    }
+
+    static void StartStateTimers(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        std::lock_guard<std::mutex> lock(plugin.m_callMutex);
+        if (!plugin.m_timer.isActive()) {
+            plugin.m_timer.start(3000);
+        }
+        if (!plugin.m_AudioDeviceDetectTimer.isActive()) {
+            plugin.m_AudioDeviceDetectTimer.start(3000);
+        }
+        if (!plugin.m_SADDetectionTimer.isActive()) {
+            plugin.m_SADDetectionTimer.start(3000);
+        }
+        if (!plugin.m_ArcDetectionTimer.isActive()) {
+            plugin.m_ArcDetectionTimer.start(3000);
+        }
+        if (!plugin.m_AudioDevicePowerOnStatusTimer.isActive()) {
+            plugin.m_AudioDevicePowerOnStatusTimer.start(3000);
+        }
+        if (!plugin.m_WarmupTimer.isActive()) {
+            plugin.m_WarmupTimer.start(3000);
+        }
+    }
+
     static void DisableArc(WPEFramework::Plugin::DisplaySettings& plugin)
     {
         plugin.processARCEarcDisabledEvent();
@@ -2138,6 +2176,168 @@ TEST_F(DisplaySettingsAudioTest, RunsDeterministicTimerAndPowerTransitionMatrix)
         DisplaySettingsL1TestAccess::AudioDevicePower(*plugin, power);
     }
     DisplaySettingsL1TestAccess::WarmupExpired(*plugin);
+}
+
+TEST_F(DisplaySettingsAudioTest, CoversArcSadHotPlugAndPowerTimerMatrix)
+{
+    ON_CALL(*powerMock, GetPowerState(_, _))
+        .WillByDefault([this](Exchange::IPowerManager::PowerState& current,
+                              Exchange::IPowerManager::PowerState& previous) {
+            current = Exchange::IPowerManager::POWER_STATE_ON;
+            previous = Exchange::IPowerManager::POWER_STATE_STANDBY;
+            {
+                std::lock_guard<std::mutex> lock(powerMutex);
+                ++powerStateQueries;
+            }
+            powerCv.notify_all();
+            return Core::ERROR_NONE;
+        });
+    InitPlugin();
+
+    for (const int portType : {
+             static_cast<int>(
+                 Audio::AudioPortType::AUDIO_PORT_TYPE_HDMI),
+             static_cast<int>(
+                 Audio::AudioPortType::AUDIO_PORT_TYPE_HDMIARC),
+             static_cast<int>(
+                 Audio::AudioPortType::AUDIO_PORT_TYPE_SPDIF),
+             static_cast<int>(
+                 Audio::AudioPortType::AUDIO_PORT_TYPE_HEADPHONE),
+             99}) {
+        DisplaySettingsL1TestAccess::AudioOutHotPlug(
+            *plugin, portType, true);
+        DisplaySettingsL1TestAccess::AudioOutHotPlug(
+            *plugin, portType, false);
+    }
+
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, true);
+    DisplaySettingsL1TestAccess::SetArcState(
+        *plugin, Plugin::DisplaySettings::ARC_STATE_ARC_INITIATED);
+    DisplaySettingsL1TestAccess::SetSadState(
+        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED);
+    for (const int port : {-1, 0, 1, 8}) {
+        DisplaySettingsL1TestAccess::HdmiHotPlug(*plugin, port, false);
+        DisplaySettingsL1TestAccess::HdmiHotPlug(*plugin, port, true);
+    }
+
+    JsonObject connected;
+    for (const char* value : {"true", "false", "invalid", ""}) {
+        connected["audioDeviceConnected"] = value;
+        DisplaySettingsL1TestAccess::AudioDeviceConnected(
+            *plugin, connected);
+    }
+
+    JsonObject initiation;
+    initiation["status"] = "success";
+    DisplaySettingsL1TestAccess::SetArcState(
+        *plugin, Plugin::DisplaySettings::ARC_STATE_ARC_TERMINATED);
+    DisplaySettingsL1TestAccess::ProcessArcInitiation(*plugin, initiation);
+    initiation["status"] = "failure";
+    DisplaySettingsL1TestAccess::ProcessArcInitiation(*plugin, initiation);
+    DisplaySettingsL1TestAccess::ArcTermination(*plugin, JsonObject());
+    initiation["status"] = "success";
+    DisplaySettingsL1TestAccess::ArcTermination(*plugin, initiation);
+
+    JsonArray descriptors;
+    descriptors.Add(0x107);
+    descriptors.Add(0x106);
+    JsonObject sad;
+    sad["shortAudioDescriptor"] = descriptors;
+    ON_CALL(*audioMock, SetSAD(_, _, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    ON_CALL(*audioMock, EnableARC(_, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    for (const int routingState : {
+             Plugin::DisplaySettings::ARC_STATE_ARC_INITIATED,
+             Plugin::DisplaySettings::ARC_STATE_ARC_TERMINATED,
+             Plugin::DisplaySettings::ARC_STATE_REQUEST_ARC_INITIATION}) {
+        for (const bool routed : {false, true}) {
+            DisplaySettingsL1TestAccess::SetArcState(
+                *plugin, routingState);
+            DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, routed);
+            DisplaySettingsL1TestAccess::SetSadState(
+                *plugin,
+                Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
+            ON_CALL(*audioMock, GetStereoAuto(kArcHandle, _))
+                .WillByDefault(DoAll(
+                    SetArgReferee<1>(routed ? 1 : 0),
+                    Return(Core::ERROR_NONE)));
+            ON_CALL(*audioMock, GetStereoMode(kArcHandle, _, _))
+                .WillByDefault(DoAll(
+                    SetArgReferee<1>(
+                        Audio::AUDIO_STEREO_PASSTHROUGH),
+                    Return(Core::ERROR_NONE)));
+            DisplaySettingsL1TestAccess::StartSadTimer(*plugin);
+            DisplaySettingsL1TestAccess::ShortAudioDescriptor(*plugin, sad);
+        }
+    }
+
+    ON_CALL(*audioMock, SetSAD(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetStereoAuto(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetStereoMode(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetStereoAuto(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetStereoMode(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, EnableARC(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    DisplaySettingsL1TestAccess::SetArcState(
+        *plugin, Plugin::DisplaySettings::ARC_STATE_ARC_INITIATED);
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+    DisplaySettingsL1TestAccess::SetSadState(
+        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
+    DisplaySettingsL1TestAccess::StartSadTimer(*plugin);
+    DisplaySettingsL1TestAccess::ShortAudioDescriptor(*plugin, sad);
+
+    JsonObject powerStatus;
+    for (const char* status : {
+             "0", "1", "2", "-1", "3", "invalid", ""}) {
+        powerStatus["powerStatus"] = status;
+        DisplaySettingsL1TestAccess::AudioDevicePower(
+            *plugin, powerStatus);
+    }
+
+    ON_CALL(*audioMock, GetSupportedARCTypes(_, _))
+        .WillByDefault(DoAll(
+            SetArgReferee<1>(0), Return(Core::ERROR_NONE)));
+    for (int retry = 0; retry < 4; ++retry) {
+        DisplaySettingsL1TestAccess::SetArcState(
+            *plugin, Plugin::DisplaySettings::ARC_STATE_ARC_TERMINATED);
+        DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, false);
+        DisplaySettingsL1TestAccess::CheckArc(*plugin);
+    }
+    ON_CALL(*audioMock, GetSupportedARCTypes(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    DisplaySettingsL1TestAccess::CheckArc(*plugin);
+
+    DisplaySettingsL1TestAccess::StartStateTimers(*plugin);
+    DisplaySettingsL1TestAccess::SetSubscribed(*plugin, true);
+    DisplaySettingsL1TestAccess::SetDeviceDetected(*plugin, true);
+    for (const int powerState : {
+             Plugin::DisplaySettings::AUDIO_DEVICE_POWER_STATE_UNKNOWN,
+             Plugin::DisplaySettings::AUDIO_DEVICE_POWER_STATE_REQUEST,
+             Plugin::DisplaySettings::AUDIO_DEVICE_POWER_STATE_STANDBY,
+             Plugin::DisplaySettings::AUDIO_DEVICE_POWER_STATE_ON}) {
+        DisplaySettingsL1TestAccess::SetPowerState(*plugin, powerState);
+        DisplaySettingsL1TestAccess::CheckAudioDetection(*plugin);
+        DisplaySettingsL1TestAccess::CheckAudioPower(*plugin);
+        DisplaySettingsL1TestAccess::Timer(*plugin);
+        DisplaySettingsL1TestAccess::WarmupExpired(*plugin);
+    }
+
+    DisplaySettingsL1TestAccess::StartStateTimers(*plugin);
+    plugin->onPowerModeChanged(
+        Exchange::IPowerManager::POWER_STATE_ON,
+        Exchange::IPowerManager::POWER_STATE_STANDBY);
+    DisplaySettingsL1TestAccess::StartStateTimers(*plugin);
+    DisplaySettingsL1TestAccess::SetSubscribed(*plugin, false);
+    DisplaySettingsL1TestAccess::SetDeviceDetected(*plugin, false);
+    DisplaySettingsL1TestAccess::CheckAudioDetection(*plugin);
+    DisplaySettingsL1TestAccess::CheckAudioPower(*plugin);
+    DisplaySettingsL1TestAccess::Timer(*plugin);
 }
 
 TEST_F(DisplaySettingsAudioTest, ShortAudioDescriptorCoversTimerAndRoutingAlternates)
