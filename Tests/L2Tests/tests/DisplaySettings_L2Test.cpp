@@ -166,7 +166,7 @@ public:
         int portType,
         bool connected)
     {
-        plugin.OnDSAudioOutHotPlug(portType, connected);
+        plugin.OnDSAudioOutHotPlug(portType, 0, connected);
     }
 
     static void PowerModeChanged(

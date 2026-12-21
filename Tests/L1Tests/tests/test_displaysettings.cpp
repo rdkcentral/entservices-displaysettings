@@ -1624,7 +1624,7 @@ TEST_F(DisplaySettingsAudioTest, InvalidPortAndBoundaryScenarioCoversEarlyReturn
         {"setPreferredColorDepth", "{\"videoDisplay\":\"HDMI0\",\"colorDepth\":\"16\"}"},
         {"setForceHDRMode", "{\"videoPort\":\"Missing\",\"hdr_mode\":\"HDR10\"}"},
         {"setCurrentResolution", "{\"videoDisplay\":\"Missing\",\"resolution\":\"1080p\"}"},
-        {"setZoomSetting", "{\"videoDisplay\":\"Missing\",\"zoomSetting\":\"None\"}"},
+        {"setZoomSetting", "{\"zoomSetting\":\"invalid\"}"},
         {"setAudioDucking", "{\"mode\":\"invalid\",\"audioPort\":\"HDMI0\"}"},
     };
     for (const auto& call : invalidCalls) {
