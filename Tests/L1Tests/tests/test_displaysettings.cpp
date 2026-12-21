@@ -144,16 +144,18 @@ public:
         plugin.InitAudioPorts();
     }
 
-    static const char* VideoFormatToString(uint32_t format)
+    static const char* VideoFormatToString(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        uint32_t format)
     {
-        return WPEFramework::Plugin::DisplaySettings::getVideoFormatTypeToString(
-            format);
+        return plugin.getVideoFormatTypeToString(format);
     }
 
-    static uint32_t VideoFormatFromString(const char* format)
+    static uint32_t VideoFormatFromString(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        const char* format)
     {
-        return WPEFramework::Plugin::DisplaySettings::getVideoFormatTypeFromString(
-            format);
+        return plugin.getVideoFormatTypeFromString(format);
     }
 
     static bool ReloadAudioPorts(WPEFramework::Plugin::DisplaySettings& plugin)
@@ -1958,16 +1960,19 @@ TEST_F(DisplaySettingsAudioTest, CoversAudioDisplayAndHdrEnumMappings)
     for (const auto& format : hdrFormats) {
         EXPECT_STREQ(
             format.second,
-            DisplaySettingsL1TestAccess::VideoFormatToString(format.first));
+            DisplaySettingsL1TestAccess::VideoFormatToString(
+                *plugin, format.first));
         EXPECT_EQ(
             format.first == 0xFFFFFFFFu
                 ? static_cast<uint32_t>(HS::DS_HDRSTANDARD_NONE)
                 : format.first,
-            DisplaySettingsL1TestAccess::VideoFormatFromString(format.second));
+            DisplaySettingsL1TestAccess::VideoFormatFromString(
+                *plugin, format.second));
     }
     EXPECT_EQ(
         static_cast<uint32_t>(HS::DS_HDRSTANDARD_NONE),
-        DisplaySettingsL1TestAccess::VideoFormatFromString("unsupported"));
+        DisplaySettingsL1TestAccess::VideoFormatFromString(
+            *plugin, "unsupported"));
 
     const std::vector<std::pair<
         DisplayApi::DisplayVideoAspectRatio, const char*>> aspectRatios = {

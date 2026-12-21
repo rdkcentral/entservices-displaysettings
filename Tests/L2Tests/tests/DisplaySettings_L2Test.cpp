@@ -235,16 +235,18 @@ public:
         plugin.audioFormatToString(format, response);
     }
 
-    static const char* VideoFormatToString(uint32_t format)
+    static const char* VideoFormatToString(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        uint32_t format)
     {
-        return WPEFramework::Plugin::DisplaySettings::getVideoFormatTypeToString(
-            format);
+        return plugin.getVideoFormatTypeToString(format);
     }
 
-    static uint32_t VideoFormatFromString(const char* format)
+    static uint32_t VideoFormatFromString(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        const char* format)
     {
-        return WPEFramework::Plugin::DisplaySettings::getVideoFormatTypeFromString(
-            format);
+        return plugin.getVideoFormatTypeFromString(format);
     }
 
     static void InitAudioPorts(
@@ -2858,6 +2860,10 @@ TEST_F(DisplaySettingsL2Test, ExercisesAudioDuckingModesAndValidation)
 
 TEST_F(DisplaySettingsL2Test, TransfersL1HdrAspectAndAtmosEnumMatrices)
 {
+    Plugin::DisplaySettings* displaySettings =
+        Plugin::DisplaySettings::_instance;
+    ASSERT_NE(displaySettings, nullptr);
+
     using HS = Exchange::IDeviceSettingsVideoPort::HDRStandard;
     const std::vector<std::pair<uint32_t, const char*>> formats = {
         {static_cast<uint32_t>(HS::DS_HDRSTANDARD_SDR), "SDR"},
@@ -2872,16 +2878,19 @@ TEST_F(DisplaySettingsL2Test, TransfersL1HdrAspectAndAtmosEnumMatrices)
     for (const auto& format : formats) {
         EXPECT_STREQ(
             format.second,
-            DisplaySettingsL2TestAccess::VideoFormatToString(format.first));
+            DisplaySettingsL2TestAccess::VideoFormatToString(
+                *displaySettings, format.first));
         EXPECT_EQ(
             format.first == 0xFFFFFFFFu
                 ? static_cast<uint32_t>(HS::DS_HDRSTANDARD_NONE)
                 : format.first,
-            DisplaySettingsL2TestAccess::VideoFormatFromString(format.second));
+            DisplaySettingsL2TestAccess::VideoFormatFromString(
+                *displaySettings, format.second));
     }
     EXPECT_EQ(
         static_cast<uint32_t>(HS::DS_HDRSTANDARD_NONE),
-        DisplaySettingsL2TestAccess::VideoFormatFromString("invalid"));
+        DisplaySettingsL2TestAccess::VideoFormatFromString(
+            *displaySettings, "invalid"));
 
     for (const int ratio : {0, 1, 99}) {
         ON_CALL(*p_dsDisplayHalMock,
