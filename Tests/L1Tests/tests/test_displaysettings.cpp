@@ -144,6 +144,11 @@ public:
         plugin.InitAudioPorts();
     }
 
+    static bool ReloadAudioPorts(WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        return plugin.ReloadAudioConfigs();
+    }
+
     static void StartSadTimer(WPEFramework::Plugin::DisplaySettings& plugin)
     {
         std::lock_guard<std::mutex> lock(plugin.m_callMutex);
@@ -2535,6 +2540,118 @@ TEST_F(DisplaySettingsAudioTest, ExpandsSoundModeAndArcPortFailureMatrix)
     ON_CALL(*audioMock, SetStereoMode(_, _, _))
         .WillByDefault(Return(Core::ERROR_GENERAL));
     invokeSound("SPDIF0", "stereo", false, false);
+}
+
+TEST_F(DisplaySettingsAudioTest, CoversInitHotPlugConnectedAndSadTransitions)
+{
+    ON_CALL(*powerMock, GetPowerState(_, _))
+        .WillByDefault([this](Exchange::IPowerManager::PowerState& current,
+                              Exchange::IPowerManager::PowerState& previous) {
+            current = Exchange::IPowerManager::POWER_STATE_ON;
+            previous = Exchange::IPowerManager::POWER_STATE_STANDBY;
+            {
+                std::lock_guard<std::mutex> lock(powerMutex);
+                ++powerStateQueries;
+            }
+            powerCv.notify_all();
+            return Core::ERROR_NONE;
+        });
+    ON_CALL(*audioMock, GetAudioPort(
+                Audio::AUDIO_PORT_TYPE_HDMIARC, 0, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetAudioEnablePersist(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    InitPlugin();
+
+    DisplaySettingsL1TestAccess::InitAudioPorts(*plugin);
+
+    ON_CALL(*audioMock, GetAudioPort(
+                Audio::AUDIO_PORT_TYPE_HDMIARC, 0, _))
+        .WillByDefault(DoAll(SetArgReferee<2>(kArcHandle),
+                             Return(Core::ERROR_NONE)));
+    ASSERT_TRUE(DisplaySettingsL1TestAccess::ReloadAudioPorts(*plugin));
+    ON_CALL(*audioMock, GetAudioEnablePersist(_, _, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(true),
+                             Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, GetAudioHDMIARCPortId(kArcHandle, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(1),
+                             Return(Core::ERROR_NONE)));
+    DisplaySettingsL1TestAccess::InitAudioPorts(*plugin);
+
+    SetArcConnected(false);
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, true);
+    DisplaySettingsL1TestAccess::SetDeviceType(
+        *plugin, static_cast<int>(
+            Audio::AudioARCType::AUDIO_ARCTYPE_ARC));
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+    JsonObject connected;
+    ASSERT_TRUE(connected.FromString(
+        Call("getConnectedAudioPorts", "{}")));
+    EXPECT_TRUE(connected["success"].Boolean());
+    EXPECT_FALSE(DisplaySettingsL1TestAccess::SetUpArcRouting(
+        *plugin, false));
+
+    JsonObject missingSad;
+    DisplaySettingsL1TestAccess::SetSadState(
+        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
+    DisplaySettingsL1TestAccess::ShortAudioDescriptor(
+        *plugin, missingSad);
+
+    JsonArray emptyDescriptors;
+    JsonObject emptySad;
+    emptySad["shortAudioDescriptor"] = emptyDescriptors;
+    DisplaySettingsL1TestAccess::SetSadState(
+        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
+    DisplaySettingsL1TestAccess::ShortAudioDescriptor(*plugin, emptySad);
+
+    JsonArray descriptors;
+    descriptors.Add(0x107);
+    descriptors.Add(0x106);
+    JsonObject sad;
+    sad["shortAudioDescriptor"] = descriptors;
+    for (const int routingState : {
+             Plugin::DisplaySettings::ARC_STATE_ARC_INITIATED,
+             Plugin::DisplaySettings::ARC_STATE_ARC_TERMINATED}) {
+        for (const bool arcEnabled : {false, true}) {
+            DisplaySettingsL1TestAccess::SetArcState(
+                *plugin, routingState);
+            DisplaySettingsL1TestAccess::SetArcEnabled(
+                *plugin, arcEnabled);
+            DisplaySettingsL1TestAccess::SetSadState(
+                *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
+            ON_CALL(*audioMock, GetStereoAuto(kArcHandle, _))
+                .WillByDefault(DoAll(
+                    SetArgReferee<1>(arcEnabled ? 0 : 1),
+                    Return(Core::ERROR_NONE)));
+            ON_CALL(*audioMock, GetStereoMode(kArcHandle, _, _))
+                .WillByDefault(DoAll(
+                    SetArgReferee<1>(
+                        Audio::AUDIO_STEREO_PASSTHROUGH),
+                    Return(Core::ERROR_NONE)));
+            DisplaySettingsL1TestAccess::StartSadTimer(*plugin);
+            DisplaySettingsL1TestAccess::ShortAudioDescriptor(*plugin, sad);
+        }
+    }
+
+    ON_CALL(*audioMock, SetSAD(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetStereoAuto(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetStereoMode(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetStereoAuto(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetStereoMode(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, EnableARC(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    DisplaySettingsL1TestAccess::SetArcState(
+        *plugin, Plugin::DisplaySettings::ARC_STATE_ARC_INITIATED);
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+    DisplaySettingsL1TestAccess::SetSadState(
+        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
+    DisplaySettingsL1TestAccess::StartSadTimer(*plugin);
+    DisplaySettingsL1TestAccess::ShortAudioDescriptor(*plugin, sad);
 }
 
 TEST_F(DisplaySettingsAudioTest, AudioControlAndDisplayBranchMatrix)

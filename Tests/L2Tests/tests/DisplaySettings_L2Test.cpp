@@ -2821,6 +2821,94 @@ TEST_F(DisplaySettingsL2Test, ExercisesAudioOutputHotPlugEvent)
     WaitForEventDispatch();
 }
 
+TEST_F(DisplaySettingsL2Test, ExpandsHotPlugConnectedAndSadStateTransitions)
+{
+    Plugin::DisplaySettings* displaySettings =
+        Plugin::DisplaySettings::_instance;
+    ASSERT_NE(displaySettings, nullptr);
+
+    for (const int portType : {
+             static_cast<int>(
+                 Exchange::IDeviceSettingsAudio::AudioPortType::AUDIO_PORT_TYPE_HDMI),
+             static_cast<int>(
+                 Exchange::IDeviceSettingsAudio::AudioPortType::AUDIO_PORT_TYPE_HDMIARC),
+             static_cast<int>(
+                 Exchange::IDeviceSettingsAudio::AudioPortType::AUDIO_PORT_TYPE_SPDIF),
+             static_cast<int>(
+                 Exchange::IDeviceSettingsAudio::AudioPortType::AUDIO_PORT_TYPE_HEADPHONE),
+             99}) {
+        for (const bool connected : {false, true}) {
+            DisplaySettingsL2TestAccess::AudioOutHotPlug(
+                *displaySettings, portType, connected);
+        }
+    }
+    for (const int port : {-1, 0, 1, 8}) {
+        for (const bool connected : {false, true}) {
+            DisplaySettingsL2TestAccess::HdmiHotPlug(
+                *displaySettings, port, connected);
+        }
+    }
+
+    ON_CALL(*p_dsAudioHalMock, dsAudioOutIsConnected(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke(
+            [](intptr_t, bool* connected) {
+                *connected = false;
+                return dsERR_NONE;
+            }));
+    for (const bool internalConnected : {false, true}) {
+        DisplaySettingsL2TestAccess::SetArcState(
+            *displaySettings, internalConnected,
+            static_cast<int>(
+                Exchange::IDeviceSettingsAudio::AudioARCType::AUDIO_ARCTYPE_ARC),
+            false, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UNKNOWN);
+        JsonObject parameters;
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, "getConnectedAudioPorts",
+            parameters, result));
+        EXPECT_TRUE(result.HasLabel("connectedAudioPorts"));
+    }
+
+    JsonObject empty;
+    JsonArray emptyDescriptors;
+    empty["shortAudioDescriptor"] = emptyDescriptors;
+    DisplaySettingsL2TestAccess::SetArcState(
+        *displaySettings, true,
+        static_cast<int>(
+            Exchange::IDeviceSettingsAudio::AudioARCType::AUDIO_ARCTYPE_ARC),
+        false, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
+    DisplaySettingsL2TestAccess::ProcessShortAudioDescriptor(
+        *displaySettings, empty);
+
+    JsonArray descriptors;
+    descriptors.Add(0x107);
+    descriptors.Add(0x106);
+    JsonObject sad;
+    sad["shortAudioDescriptor"] = descriptors;
+    for (const int routingState : {
+             Plugin::DisplaySettings::ARC_STATE_ARC_INITIATED,
+             Plugin::DisplaySettings::ARC_STATE_ARC_TERMINATED}) {
+        for (const bool routed : {false, true}) {
+            DisplaySettingsL2TestAccess::SetArcRoutingState(
+                *displaySettings, routingState);
+            DisplaySettingsL2TestAccess::SetArcState(
+                *displaySettings, true,
+                static_cast<int>(
+                    Exchange::IDeviceSettingsAudio::AudioARCType::AUDIO_ARCTYPE_ARC),
+                routed,
+                Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
+            DisplaySettingsL2TestAccess::StartSadDetectionTimer(
+                *displaySettings);
+            DisplaySettingsL2TestAccess::ProcessShortAudioDescriptor(
+                *displaySettings, sad);
+        }
+    }
+
+    DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
+    DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
+    WaitForEventDispatch();
+}
+
 TEST_F(DisplaySettingsL2Test, ExercisesAudioFormatUpdateEvent)
 {
     ASSERT_NE(m_audioFormatUpdateCB, nullptr);
