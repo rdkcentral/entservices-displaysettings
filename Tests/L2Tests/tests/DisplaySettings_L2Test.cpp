@@ -3136,8 +3136,58 @@ TEST_F(DisplaySettingsL2Test, AudioDelayDefaultAndUnavailableInterfaceBranches)
 
     JsonObject parameters;
     parameters["audioPort"] = "HDMI0";
+    parameters["videoDisplay"] = "HDMI0";
+    parameters["videoPort"] = "HDMI0";
+    parameters["volumeLevel"] = "50";
+    parameters["muted"] = "false";
+    parameters["gain"] = "0";
+    parameters["audioDelay"] = "10";
+    parameters["bassBoost"] = "5";
+    parameters["boost"] = "10";
+    parameters["level"] = "5";
+    parameters["DRCMode"] = "1";
+    parameters["MISteeringEnable"] = "true";
+    parameters["enhancerlevel"] = "5";
+    parameters["intelligentEqualizerMode"] = "1";
+    parameters["graphicEqualizerMode"] = "1";
+    parameters["mixing"] = "false";
+    parameters["mixerBalance"] = "0";
+    parameters["lang"] = "eng";
+    parameters["ms12AudioProfile"] = "movie";
+    parameters["compresionLevel"] = "5";
+    parameters["dolbyVolumeMode"] = "false";
+    parameters["enable"] = true;
+    parameters["encoding"] = "PCM";
+    parameters["zoomSetting"] = "FULL";
+    parameters["colorDepth"] = "8 Bit";
+    parameters["hdr_mode"] = "HDR10";
+    parameters["codec"] = "HEVC";
     for (const char* method : {
-             "getVolumeLevel", "getGain", "getAudioDelay"}) {
+             "getVolumeLevel", "getMuted", "getGain", "getAudioDelay",
+             "getAudioFormat", "getDRCMode", "getMISteering",
+             "getBassEnhancer", "getSurroundVirtualizer",
+             "getFaderControl", "getAssociatedAudioMixing",
+             "getPrimaryLanguage", "getSecondaryLanguage",
+             "getVolumeLeveller", "getMS12AudioCompression",
+             "getDolbyVolumeMode", "getDialogEnhancement",
+             "getIntelligentEqualizerMode", "getGraphicEqualizerMode",
+             "getMS12AudioProfile", "getSupportedMS12AudioProfiles",
+             "getEnableAudioPort", "getSinkAtmosCapability",
+             "getZoomSetting", "getCurrentResolution",
+             "getSupportedResolutions", "getPreferredColorDepth",
+             "getTVHDRCapabilities", "getCurrentOutputSettings",
+             "getDisplayAspectRatio", "getVideoCodecInfo",
+             "setVolumeLevel", "setMuted", "setGain", "setAudioDelay",
+             "setBassEnhancer", "setSurroundVirtualizer",
+             "setVolumeLeveller", "setDRCMode", "setMISteering",
+             "setDialogEnhancement", "setIntelligentEqualizerMode",
+             "setGraphicEqualizerMode", "setAssociatedAudioMixing",
+             "setFaderControl", "setPrimaryLanguage",
+             "setSecondaryLanguage", "setMS12AudioProfile",
+             "setMS12AudioCompression", "setDolbyVolumeMode",
+             "setEnableAudioPort", "setAudioEncoding",
+             "setZoomSetting", "setPreferredColorDepth",
+             "setForceHDRMode", "setAudioAtmosOutputMode"}) {
         JsonObject unavailableResult;
         EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
             kDisplaySettingsCallsign, method, parameters,

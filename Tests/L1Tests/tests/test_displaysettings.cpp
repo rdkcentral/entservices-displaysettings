@@ -2152,9 +2152,46 @@ TEST_F(DisplaySettingsAudioTest, GetterUnavailableInterfaceAndDelayDiscoveryBran
     Call("getAudioDelay", "{\"audioPort\":\"\"}");
 
     DisplaySettingsL1TestAccess::CloseDeviceSettings(*plugin);
-    Call("getVolumeLevel", "{\"audioPort\":\"HDMI0\"}");
-    Call("getGain", "{\"audioPort\":\"HDMI0\"}");
-    Call("getAudioDelay", "{\"audioPort\":\"HDMI0\"}");
+    const std::string unavailableParams =
+        "{\"audioPort\":\"HDMI0\",\"videoDisplay\":\"HDMI0\",\"videoPort\":\"HDMI0\","
+        "\"volumeLevel\":\"50\",\"muted\":\"false\",\"gain\":\"0\",\"audioDelay\":\"10\","
+        "\"bassBoost\":\"5\",\"boost\":\"10\",\"level\":\"5\",\"DRCMode\":\"1\","
+        "\"MISteeringEnable\":\"true\",\"enhancerlevel\":\"5\","
+        "\"intelligentEqualizerMode\":\"1\",\"graphicEqualizerMode\":\"1\","
+        "\"mixing\":\"false\",\"mixerBalance\":\"0\",\"lang\":\"eng\","
+        "\"ms12AudioProfile\":\"movie\",\"compresionLevel\":\"5\","
+        "\"dolbyVolumeMode\":\"false\",\"enable\":\"true\",\"encoding\":\"PCM\","
+        "\"zoomSetting\":\"FULL\",\"resolution\":\"1080p\","
+        "\"colorDepth\":\"8 Bit\",\"hdr_mode\":\"HDR10\",\"codec\":\"HEVC\"}";
+    for (const char* method : {
+             "getVolumeLevel", "getMuted", "getGain", "getAudioDelay",
+             "getAudioFormat", "getDRCMode", "getMISteering",
+             "getBassEnhancer", "getSurroundVirtualizer",
+             "getFaderControl", "getAssociatedAudioMixing",
+             "getPrimaryLanguage", "getSecondaryLanguage",
+             "getVolumeLeveller", "getMS12AudioCompression",
+             "getDolbyVolumeMode", "getDialogEnhancement",
+             "getIntelligentEqualizerMode", "getGraphicEqualizerMode",
+             "getMS12AudioProfile", "getSupportedMS12AudioProfiles",
+             "getEnableAudioPort", "getSinkAtmosCapability",
+             "getZoomSetting", "getCurrentResolution",
+             "getSupportedResolutions", "getPreferredColorDepth",
+             "getTVHDRCapabilities", "getCurrentOutputSettings",
+             "getDisplayAspectRatio", "getVideoCodecInfo",
+             "setVolumeLevel", "setMuted", "setGain", "setAudioDelay",
+             "setBassEnhancer", "setSurroundVirtualizer",
+             "setVolumeLeveller", "setDRCMode", "setMISteering",
+             "setDialogEnhancement", "setIntelligentEqualizerMode",
+             "setGraphicEqualizerMode", "setAssociatedAudioMixing",
+             "setFaderControl", "setPrimaryLanguage",
+             "setSecondaryLanguage", "setMS12AudioProfile",
+             "setMS12AudioCompression", "setDolbyVolumeMode",
+             "setEnableAudioPort", "setAudioEncoding",
+             "setZoomSetting", "setPreferredColorDepth",
+             "setForceHDRMode", "setAudioAtmosOutputMode"}) {
+        SCOPED_TRACE(method);
+        Call(method, unavailableParams);
+    }
 }
 
 TEST_F(DisplaySettingsAudioTest, CacheHitAndPopulatedIteratorBranches)
