@@ -166,6 +166,14 @@ public:
         }
     }
 
+    static void StartReconnectTimer(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        if (!plugin.m_timer.isActive()) {
+            plugin.m_timer.start(3000);
+        }
+    }
+
     static void ProcessArcInitiation(WPEFramework::Plugin::DisplaySettings& plugin, const JsonObject& parameters)
     {
         plugin.processARCInitiationEvent(parameters);
@@ -2781,6 +2789,167 @@ TEST_F(DisplaySettingsAudioTest, CoversInitHotPlugConnectedAndSadTransitions)
         *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
     DisplaySettingsL1TestAccess::StartSadTimer(*plugin);
     DisplaySettingsL1TestAccess::ShortAudioDescriptor(*plugin, sad);
+}
+
+TEST_F(DisplaySettingsAudioTest, CoversRemainingAudioHalAndInitBranches)
+{
+    ON_CALL(*powerMock, GetPowerState(_, _))
+        .WillByDefault([this](Exchange::IPowerManager::PowerState& current,
+                              Exchange::IPowerManager::PowerState& previous) {
+            current = Exchange::IPowerManager::POWER_STATE_ON;
+            previous = Exchange::IPowerManager::POWER_STATE_STANDBY;
+            {
+                std::lock_guard<std::mutex> lock(powerMutex);
+                ++powerStateQueries;
+            }
+            powerCv.notify_all();
+            return Core::ERROR_NONE;
+        });
+    InitPlugin();
+
+    const auto invoke = [this](const char* method, const std::string& params,
+                               bool expectSuccessField = true) {
+        JsonObject result;
+        ASSERT_TRUE(result.FromString(Call(method, params)));
+        EXPECT_EQ(expectSuccessField, result.HasLabel("success"));
+    };
+
+    ON_CALL(*audioMock, SetStereoAuto(_, _, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    ON_CALL(*audioMock, SetStereoMode(_, _, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+
+    for (const bool connected : {true, false}) {
+        SetHdmiConnected(connected);
+        SetHeadphoneConnected(connected);
+        invoke("setSoundMode",
+               "{\"audioPort\":\"HDMI0\",\"soundMode\":\"passthru\","
+               "\"persist\":true}");
+        invoke("setSoundMode",
+               "{\"audioPort\":\"HEADPHONE0\",\"soundMode\":\"auto\","
+               "\"persist\":false}");
+        invoke("getSoundMode", "{\"audioPort\":\"HDMI0\"}");
+        invoke("getSoundMode", "{}");
+    }
+
+    SetHdmiConnected(true);
+    ON_CALL(*audioMock, GetStereoAuto(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetStereoMode(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    invoke("getSoundMode", "{\"audioPort\":\"HDMI0\"}");
+    invoke("getSoundMode", "{\"audioPort\":\"SPDIF0\"}");
+    invoke("getSoundMode", "{\"audioPort\":\"missing\"}");
+
+    ON_CALL(*videoPortMock, GetVideoPortDisplaySurroundMode(_, _))
+        .WillByDefault(DoAll(
+            SetArgReferee<1>(
+                VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_NONE),
+            Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, SetStereoAuto(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    invoke("setSoundMode",
+           "{\"audioPort\":\"HDMI0\",\"soundMode\":\"auto\"}");
+    ON_CALL(*audioMock, SetStereoAuto(_, _, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    ON_CALL(*videoPortMock, GetVideoPortDisplaySurroundMode(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    invoke("setSoundMode",
+           "{\"audioPort\":\"HDMI0\",\"soundMode\":\"auto\"}");
+
+    ON_CALL(*audioMock, SetAudioEnablePersist(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, EnableAudioPort(_, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    ON_CALL(*audioMock, IsAudioMuted(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(false),
+                             Return(Core::ERROR_NONE)));
+    invoke("setEnableAudioPort",
+           "{\"audioPort\":\"HDMI0\",\"enable\":true}");
+    ON_CALL(*audioMock, IsAudioMuted(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(true),
+                             Return(Core::ERROR_GENERAL)));
+    invoke("setEnableAudioPort",
+           "{\"audioPort\":\"SPDIF0\",\"enable\":true}");
+    ON_CALL(*audioMock, IsAudioMuted(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(true),
+                             Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, SetAudioMute(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    invoke("setEnableAudioPort",
+           "{\"audioPort\":\"SPEAKER0\",\"enable\":true}");
+    invoke("setEnableAudioPort",
+           "{\"audioPort\":\"HEADPHONE0\",\"enable\":\"invalid\"}");
+    invoke("setEnableAudioPort",
+           "{\"audioPort\":\"missing\",\"enable\":false}");
+
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, true);
+    DisplaySettingsL1TestAccess::SetDeviceType(
+        *plugin, static_cast<int>(
+            Audio::AudioARCType::AUDIO_ARCTYPE_EARC));
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+    ON_CALL(*audioMock, EnableARC(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    invoke("setEnableAudioPort",
+           "{\"audioPort\":\"HDMI_ARC0\",\"enable\":true}");
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, true);
+    invoke("setEnableAudioPort",
+           "{\"audioPort\":\"HDMI_ARC0\",\"enable\":false}");
+
+    DisplaySettingsL1TestAccess::SetDeviceType(
+        *plugin, static_cast<int>(
+            Audio::AudioARCType::AUDIO_ARCTYPE_ARC));
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+    ON_CALL(*audioMock, GetStereoAuto(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(1),
+                             Return(Core::ERROR_GENERAL)));
+    ON_CALL(*audioMock, GetStereoMode(_, _, _))
+        .WillByDefault(DoAll(
+            SetArgReferee<1>(Audio::AUDIO_STEREO_PASSTHROUGH),
+            Return(Core::ERROR_GENERAL)));
+    for (const int sadState : {
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UNKNOWN,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_RECEIVED,
+             Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED}) {
+        DisplaySettingsL1TestAccess::SetSadState(*plugin, sadState);
+        invoke("setEnableAudioPort",
+               "{\"audioPort\":\"HDMI_ARC0\",\"enable\":true}");
+    }
+
+    SetHdmiConnected(true);
+    for (const Audio::DolbyAtmosCapability capability : {
+             Audio::DolbyAtmosCapability::AUDIO_DOLBY_ATMOS_NOT_SUPPORTED,
+             Audio::DolbyAtmosCapability::AUDIO_DOLBY_ATMOS_METADATA,
+             static_cast<Audio::DolbyAtmosCapability>(99)}) {
+        ON_CALL(*audioMock, GetAudioSinkDeviceAtmosCapability(_, _))
+            .WillByDefault(DoAll(
+                SetArgReferee<1>(capability), Return(Core::ERROR_NONE)));
+        invoke("getSinkAtmosCapability", "{\"audioPort\":\"HDMI0\"}");
+    }
+    ON_CALL(*audioMock, GetAudioSinkDeviceAtmosCapability(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    invoke("getSinkAtmosCapability", "{\"audioPort\":\"HDMI0\"}");
+    invoke("getSinkAtmosCapability", "{\"audioPort\":\"missing\"}");
+    SetHdmiConnected(false);
+    invoke("getSinkAtmosCapability", "{\"audioPort\":\"HDMI0\"}");
+    invoke("getSinkAtmosCapability", "{}");
+
+    SetHdmiConnected(true);
+    ON_CALL(*audioMock, GetAudioEnablePersist(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetAudioHDMIARCPortId(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    DisplaySettingsL1TestAccess::StartReconnectTimer(*plugin);
+    DisplaySettingsL1TestAccess::InitAudioPorts(*plugin);
+
+    ON_CALL(*audioMock, GetAudioEnablePersist(_, _, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(false),
+                             Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, GetAudioHDMIARCPortId(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(1),
+                             Return(Core::ERROR_NONE)));
+    DisplaySettingsL1TestAccess::InitAudioPorts(*plugin);
 }
 
 TEST_F(DisplaySettingsAudioTest, AudioControlAndDisplayBranchMatrix)
