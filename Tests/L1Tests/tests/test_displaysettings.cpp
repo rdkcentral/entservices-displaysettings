@@ -144,6 +144,18 @@ public:
         plugin.InitAudioPorts();
     }
 
+    static const char* VideoFormatToString(uint32_t format)
+    {
+        return WPEFramework::Plugin::DisplaySettings::getVideoFormatTypeToString(
+            format);
+    }
+
+    static uint32_t VideoFormatFromString(const char* format)
+    {
+        return WPEFramework::Plugin::DisplaySettings::getVideoFormatTypeFromString(
+            format);
+    }
+
     static bool ReloadAudioPorts(WPEFramework::Plugin::DisplaySettings& plugin)
     {
         return plugin.ReloadAudioConfigs();
@@ -1926,6 +1938,85 @@ TEST_F(DisplaySettingsAudioTest, EnumMappingMatrixCoversAudioAndZoomValues)
             .WillByDefault(DoAll(SetArgReferee<1>(zoom), Return(Core::ERROR_NONE)));
         Call("getZoomSetting", "{\"videoDisplay\":\"HDMI0\"}");
     }
+}
+
+TEST_F(DisplaySettingsAudioTest, CoversAudioDisplayAndHdrEnumMappings)
+{
+    InitPlugin();
+
+    using HS = VideoPortApi::HDRStandard;
+    const std::vector<std::pair<uint32_t, const char*>> hdrFormats = {
+        {static_cast<uint32_t>(HS::DS_HDRSTANDARD_SDR), "SDR"},
+        {static_cast<uint32_t>(HS::DS_HDRSTANDARD_HDR10), "HDR10"},
+        {static_cast<uint32_t>(HS::DS_HDRSTANDARD_HDR10PLUS), "HDR10PLUS"},
+        {static_cast<uint32_t>(HS::DS_HDRSTANDARD_HLG), "HLG"},
+        {static_cast<uint32_t>(HS::DS_HDRSTANDARD_DOLBYVISION), "DV"},
+        {static_cast<uint32_t>(HS::DS_HDRSTANDARD_TECHNICOLORPRIME),
+         "TechnicolorPrime"},
+        {0xFFFFFFFFu, "NONE"}
+    };
+    for (const auto& format : hdrFormats) {
+        EXPECT_STREQ(
+            format.second,
+            DisplaySettingsL1TestAccess::VideoFormatToString(format.first));
+        EXPECT_EQ(
+            format.first == 0xFFFFFFFFu
+                ? static_cast<uint32_t>(HS::DS_HDRSTANDARD_NONE)
+                : format.first,
+            DisplaySettingsL1TestAccess::VideoFormatFromString(format.second));
+    }
+    EXPECT_EQ(
+        static_cast<uint32_t>(HS::DS_HDRSTANDARD_NONE),
+        DisplaySettingsL1TestAccess::VideoFormatFromString("unsupported"));
+
+    const std::vector<std::pair<
+        DisplayApi::DisplayVideoAspectRatio, const char*>> aspectRatios = {
+        {DisplayApi::DisplayVideoAspectRatio::DS_DISPLAY_ASPECT_RATIO_4X3,
+         "4x3"},
+        {DisplayApi::DisplayVideoAspectRatio::DS_DISPLAY_ASPECT_RATIO_16X9,
+         "16x9"},
+        {static_cast<DisplayApi::DisplayVideoAspectRatio>(99), "Unknown"}
+    };
+    for (const auto& aspect : aspectRatios) {
+        ON_CALL(*displayMock, GetDisplayAspectRatio(_, _))
+            .WillByDefault(DoAll(
+                SetArgReferee<1>(aspect.first), Return(Core::ERROR_NONE)));
+        JsonObject result;
+        ASSERT_TRUE(result.FromString(
+            Call("getDisplayAspectRatio",
+                 "{\"videoDisplay\":\"HDMI0\"}")));
+        ASSERT_TRUE(result.HasLabel("success"));
+        EXPECT_TRUE(result["success"].Boolean());
+        EXPECT_EQ(aspect.second, result["aspectRatio"].String());
+    }
+
+    ON_CALL(*audioMock, GetAudioSinkDeviceAtmosCapability(_, _))
+        .WillByDefault(DoAll(
+            SetArgReferee<1>(
+                Audio::DolbyAtmosCapability::AUDIO_DOLBY_ATMOS_METADATA),
+            Return(Core::ERROR_NONE)));
+    JsonObject atmos;
+    ASSERT_TRUE(atmos.FromString(
+        Call("getSinkAtmosCapability", "{\"audioPort\":\"HDMI0\"}")));
+    EXPECT_TRUE(atmos["success"].Boolean());
+
+    ASSERT_NE(audioNotification, nullptr);
+    for (const Audio::DolbyAtmosCapability capability : {
+             Audio::DolbyAtmosCapability::AUDIO_DOLBY_ATMOS_NOT_SUPPORTED,
+             Audio::DolbyAtmosCapability::AUDIO_DOLBY_ATMOS_METADATA,
+             static_cast<Audio::DolbyAtmosCapability>(99)}) {
+        audioNotification->OnDolbyAtmosCapabilitiesChanged(capability, true);
+        audioNotification->OnDolbyAtmosCapabilitiesChanged(capability, false);
+    }
+
+    SetHdmiConnected(false);
+    ON_CALL(*displayMock, GetDisplayAspectRatio(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    JsonObject disconnected;
+    ASSERT_TRUE(disconnected.FromString(
+        Call("getDisplayAspectRatio",
+             "{\"videoDisplay\":\"HDMI0\"}")));
+    EXPECT_FALSE(disconnected["success"].Boolean());
 }
 
 TEST_F(DisplaySettingsAudioTest, SadStateAndTimerMatrixCoversRetries)

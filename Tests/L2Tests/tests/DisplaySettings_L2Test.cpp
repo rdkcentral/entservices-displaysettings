@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <type_traits>
 
 #include "L2Tests.h"
 #include "L2TestsMock.h"
@@ -118,6 +119,18 @@ public:
         JsonObject& response)
     {
         plugin.audioFormatToString(format, response);
+    }
+
+    static const char* VideoFormatToString(uint32_t format)
+    {
+        return WPEFramework::Plugin::DisplaySettings::getVideoFormatTypeToString(
+            format);
+    }
+
+    static uint32_t VideoFormatFromString(const char* format)
+    {
+        return WPEFramework::Plugin::DisplaySettings::getVideoFormatTypeFromString(
+            format);
     }
 
     static void InitAudioPorts(
@@ -2726,6 +2739,63 @@ TEST_F(DisplaySettingsL2Test, ExercisesAudioDuckingModesAndValidation)
     invalidRawLevel["duckingType"] = "absolute";
     invalidRawLevel["level"] = -1;
     invoke(invalidRawLevel);
+}
+
+TEST_F(DisplaySettingsL2Test, TransfersL1HdrAspectAndAtmosEnumMatrices)
+{
+    using HS = Exchange::IDeviceSettingsVideoPort::HDRStandard;
+    const std::vector<std::pair<uint32_t, const char*>> formats = {
+        {static_cast<uint32_t>(HS::DS_HDRSTANDARD_SDR), "SDR"},
+        {static_cast<uint32_t>(HS::DS_HDRSTANDARD_HDR10), "HDR10"},
+        {static_cast<uint32_t>(HS::DS_HDRSTANDARD_HDR10PLUS), "HDR10PLUS"},
+        {static_cast<uint32_t>(HS::DS_HDRSTANDARD_HLG), "HLG"},
+        {static_cast<uint32_t>(HS::DS_HDRSTANDARD_DOLBYVISION), "DV"},
+        {static_cast<uint32_t>(HS::DS_HDRSTANDARD_TECHNICOLORPRIME),
+         "TechnicolorPrime"},
+        {0xFFFFFFFFu, "NONE"}
+    };
+    for (const auto& format : formats) {
+        EXPECT_STREQ(
+            format.second,
+            DisplaySettingsL2TestAccess::VideoFormatToString(format.first));
+        EXPECT_EQ(
+            format.first == 0xFFFFFFFFu
+                ? static_cast<uint32_t>(HS::DS_HDRSTANDARD_NONE)
+                : format.first,
+            DisplaySettingsL2TestAccess::VideoFormatFromString(format.second));
+    }
+    EXPECT_EQ(
+        static_cast<uint32_t>(HS::DS_HDRSTANDARD_NONE),
+        DisplaySettingsL2TestAccess::VideoFormatFromString("invalid"));
+
+    for (const int ratio : {0, 1, 99}) {
+        ON_CALL(*p_dsDisplayHalMock,
+                dsGetDisplayAspectRatio(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [ratio](intptr_t, auto* value) {
+                    using Value = typename std::decay<decltype(*value)>::type;
+                    *value = static_cast<Value>(ratio);
+                    return dsERR_NONE;
+                }));
+        JsonObject parameters;
+        parameters["videoDisplay"] = "HDMI0";
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, "getDisplayAspectRatio",
+            parameters, result));
+        ASSERT_TRUE(result.HasLabel("success"));
+        EXPECT_TRUE(result["success"].Boolean());
+        EXPECT_TRUE(result.HasLabel("aspectRatio"));
+    }
+
+    ASSERT_NE(m_atmosCapabilityCB, nullptr);
+    for (const dsATMOSCapability_t capability : {
+             dsAUDIO_ATMOS_NOTSUPPORTED,
+             dsAUDIO_ATMOS_ATMOSMETADATA}) {
+        m_atmosCapabilityCB(capability, true);
+        m_atmosCapabilityCB(capability, false);
+    }
+    WaitForEventDispatch();
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesColorDepthAndProfileBranches)
