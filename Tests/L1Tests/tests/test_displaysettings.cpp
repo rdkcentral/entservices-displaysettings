@@ -322,6 +322,31 @@ public:
         return plugin.sendUserControlPressCommand(key);
     }
 
+    static bool CecEnableStatus(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        return plugin.getHdmiCecSinkCecEnableStatus();
+    }
+
+    static bool CecAudioDeviceStatus(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        return plugin.getHdmiCecSinkAudioDeviceConnectedStatus();
+    }
+
+    static uint32_t SubscribeCecEvent(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        const char* eventName)
+    {
+        return plugin.subscribeForHdmiCecSinkEvent(eventName);
+    }
+
+    static void StopCecTimersAndSubscriptions(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.stopCecTimeAndUnsubscribeEvent();
+    }
+
     static void QueueMessage(WPEFramework::Plugin::DisplaySettings& plugin,
                             WPEFramework::Plugin::DisplaySettings::msg_t message)
     {
@@ -1046,6 +1071,70 @@ TEST_F(DisplaySettingsAudioTest, CecHelperCoversActivatedHdmiCecSinkPath)
     DisplaySettingsL1TestAccess::RequestAudioStatus(*plugin);
     EXPECT_FALSE(DisplaySettingsL1TestAccess::SendPowerOn(*plugin));
     DisplaySettingsL1TestAccess::SendKey(*plugin, 67);
+}
+
+TEST_F(DisplaySettingsAudioTest, CecActiveClientCoversStatusSubscriptionAndInitBranches)
+{
+    ON_CALL(service, State())
+        .WillByDefault(Return(PluginHost::IShell::state::ACTIVATED));
+    ON_CALL(service, QueryInterfaceByCallsign(
+        ::testing::Eq(static_cast<uint32_t>(PluginHost::IShell::ID)),
+        ::testing::Eq(std::string("org.rdk.HdmiCecSink"))))
+        .WillByDefault(Return(static_cast<void*>(&service)));
+
+    audioPorts = {
+        MakeAudioPort(Audio::AUDIO_PORT_TYPE_HDMIARC),
+    };
+    ON_CALL(*audioMock, GetAudioEnablePersist(_, _, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(true),
+                             Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, GetAudioHDMIARCPortId(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(1),
+                             Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, GetAudioEnablePersist(kArcHandle, _, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(false),
+                             Return(Core::ERROR_GENERAL)));
+    InitPlugin();
+
+    EXPECT_FALSE(DisplaySettingsL1TestAccess::CecEnableStatus(*plugin));
+    EXPECT_FALSE(DisplaySettingsL1TestAccess::CecAudioDeviceStatus(*plugin));
+    EXPECT_FALSE(DisplaySettingsL1TestAccess::SetUpArcRouting(*plugin, true));
+    EXPECT_FALSE(DisplaySettingsL1TestAccess::SetUpArcRouting(*plugin, false));
+    EXPECT_FALSE(DisplaySettingsL1TestAccess::RequestSad(*plugin));
+    EXPECT_FALSE(DisplaySettingsL1TestAccess::RequestPowerStatus(*plugin));
+    EXPECT_FALSE(DisplaySettingsL1TestAccess::RequestAudioStatus(*plugin));
+    EXPECT_FALSE(DisplaySettingsL1TestAccess::SendPowerOn(*plugin));
+    EXPECT_FALSE(DisplaySettingsL1TestAccess::SendKey(*plugin, 67));
+
+    for (const char* event : {
+             "arcInitiationEvent",
+             "arcTerminationEvent",
+             "shortAudiodescriptorEvent",
+             "setSystemAudioModeEvent",
+             "reportAudioDeviceConnectedStatus",
+             "reportCecEnabledEvent",
+             "reportAudioDevicePowerStatus",
+             "reportAudioStatusEvent"}) {
+        (void)DisplaySettingsL1TestAccess::SubscribeCecEvent(*plugin, event);
+    }
+    EXPECT_EQ(Core::ERROR_UNAVAILABLE,
+              DisplaySettingsL1TestAccess::SubscribeCecEvent(
+                  *plugin, "unsupportedEvent"));
+
+    DisplaySettingsL1TestAccess::SetSubscribed(*plugin, true);
+    DisplaySettingsL1TestAccess::SetDeviceDetected(*plugin, true);
+    DisplaySettingsL1TestAccess::StartStateTimers(*plugin);
+    DisplaySettingsL1TestAccess::InitAudioPorts(*plugin);
+    DisplaySettingsL1TestAccess::Timer(*plugin);
+    DisplaySettingsL1TestAccess::WarmupExpired(*plugin);
+    DisplaySettingsL1TestAccess::CheckCec(*plugin);
+
+    DisplaySettingsL1TestAccess::SetSubscribed(*plugin, false);
+    DisplaySettingsL1TestAccess::SetDeviceDetected(*plugin, false);
+    DisplaySettingsL1TestAccess::Timer(*plugin);
+    DisplaySettingsL1TestAccess::CheckAudioDetection(*plugin);
+    DisplaySettingsL1TestAccess::CheckAudioPower(*plugin);
+    DisplaySettingsL1TestAccess::StopCecTimersAndSubscriptions(*plugin);
 }
 
 TEST_F(DisplaySettingsAudioTest, ArcInitiationCoversMissingFailureAndSuccessPaths)
