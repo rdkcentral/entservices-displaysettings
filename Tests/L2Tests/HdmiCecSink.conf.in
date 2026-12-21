@@ -1,0 +1,3 @@
+precondition = []
+callsign = "org.rdk.HdmiCecSink"
+autostart = "false"

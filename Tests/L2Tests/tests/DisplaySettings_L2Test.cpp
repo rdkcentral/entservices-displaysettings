@@ -650,6 +650,7 @@ protected:
     {
         DeactivateAndWait("org.rdk.DisplaySettings");
         DeactivateAndWait("org.rdk.DeviceSettings");
+        DeactivateAndWait("org.rdk.HdmiCecSink");
         DeactivateAndWait("org.rdk.PowerManager");
     }
 };
@@ -2976,6 +2977,44 @@ TEST_F(DisplaySettingsL2Test, ExpandsHotPlugConnectedAndSadStateTransitions)
 
     DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
     DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
+    WaitForEventDispatch();
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesActiveHdmiCecJsonRpcService)
+{
+    Plugin::DisplaySettings* displaySettings =
+        Plugin::DisplaySettings::_instance;
+    ASSERT_NE(displaySettings, nullptr);
+    ActivateAndWait("org.rdk.HdmiCecSink");
+
+    const auto configureService = [this](
+        bool success, bool enabled, bool connected) {
+        JsonObject parameters;
+        parameters["success"] = success;
+        parameters["enabled"] = enabled;
+        parameters["connected"] = connected;
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            "org.rdk.HdmiCecSink.1", "setTestResult",
+            parameters, result));
+        EXPECT_TRUE(result["success"].Boolean());
+    };
+
+    configureService(true, true, true);
+    DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
+    DisplaySettingsL2TestAccess::CECUnavailablePaths(*displaySettings);
+
+    configureService(false, false, false);
+    DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
+    DisplaySettingsL2TestAccess::CECUnavailablePaths(*displaySettings);
+
+    DisplaySettingsL2TestAccess::SetArcState(
+        *displaySettings, true,
+        static_cast<int>(
+            Exchange::IDeviceSettingsAudio::AudioARCType::AUDIO_ARCTYPE_ARC),
+        false, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
+    DisplaySettingsL2TestAccess::CheckCec(*displaySettings);
+    DisplaySettingsL2TestAccess::AudioLifecycle(*displaySettings);
     WaitForEventDispatch();
 }
 

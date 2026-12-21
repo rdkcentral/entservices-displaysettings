@@ -22,6 +22,22 @@ set(THUNDER_PORT 9998)
 
 find_package(${NAMESPACE}Plugins REQUIRED)
 
+set(CEC_PLUGIN_NAME HdmiCecSink)
+set(CEC_MODULE_NAME ${NAMESPACE}${CEC_PLUGIN_NAME})
+add_library(${CEC_MODULE_NAME} SHARED
+    cec/HdmiCecSink.cpp
+    cec/Module.cpp)
+set_target_properties(${CEC_MODULE_NAME} PROPERTIES
+    CXX_STANDARD 14
+    CXX_STANDARD_REQUIRED YES)
+target_compile_definitions(${CEC_MODULE_NAME}
+    PRIVATE MODULE_NAME=Plugin_${CEC_PLUGIN_NAME})
+target_link_libraries(${CEC_MODULE_NAME} PRIVATE
+    ${NAMESPACE}Plugins::${NAMESPACE}Plugins)
+install(TARGETS ${CEC_MODULE_NAME}
+    DESTINATION lib/${STORAGE_DIRECTORY}/plugins)
+write_config(${CEC_PLUGIN_NAME})
+
 if(PLUGIN_DISPLAYSETTINGS)
     set(SRC_FILES ${SRC_FILES} tests/DisplaySettings_L2Test.cpp)
 endif()
