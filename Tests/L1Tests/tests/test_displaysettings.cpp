@@ -474,6 +474,7 @@ protected:
     std::vector<Exchange::IDeviceSettings::AudioTypeConfigInfo> audioTypes;
     std::vector<Exchange::IDeviceSettings::AudioPortConfigInfo> audioPorts;
     std::vector<Exchange::IDeviceSettings::VideoPortPortConfig> videoPorts;
+    std::vector<Exchange::IDeviceSettings::VideoDeviceConfigInfo> videoConfigs;
 
     std::mutex powerMutex;
     std::condition_variable powerCv;
@@ -530,6 +531,10 @@ protected:
             MakeAudioPort(Audio::AUDIO_PORT_TYPE_HEADPHONE),
         };
         videoPorts = { MakeVideoPort(VideoPortApi::DS_VIDEO_PORT_TYPE_HDMI) };
+        videoConfigs = {
+            { 0, 0, static_cast<int32_t>(
+                VideoDevice::DS_VIDEO_DEVICE_ZOOM_NONE) }
+        };
 
         // DSHelper registers an IPlugin::INotification on the shell; report DeviceSettings
         // as already active from inside Register(), as Thunder does.
@@ -570,6 +575,7 @@ protected:
                 configs.audioTypes = audioTypes;
                 configs.audioPorts = audioPorts;
                 configs.videoPorts = videoPorts;
+                configs.videoConfigs = videoConfigs;
                 return Core::ERROR_NONE;
             });
         ON_CALL(*audioMock, GetAudioPort(_, _, _))
@@ -2352,8 +2358,12 @@ TEST_F(DisplaySettingsAudioTest, VideoCodecInfoCoversProfilesAndFailures)
         parameters.ToString(params);
         JsonObject result;
         ASSERT_TRUE(result.FromString(Call("getVideoCodecInfo", params)));
-        EXPECT_TRUE(result.HasLabel("success"));
-        EXPECT_TRUE(result.HasLabel("entries"));
+        ASSERT_TRUE(result.HasLabel("success"));
+        EXPECT_TRUE(result["success"].Boolean());
+        ASSERT_TRUE(result.HasLabel("entries"));
+        EXPECT_EQ(4u, result["entries"].Array().Length());
+        ASSERT_TRUE(result.HasLabel("numberOfEntries"));
+        EXPECT_EQ(4, result["numberOfEntries"].Number());
     }
 
     ON_CALL(*videoDeviceMock, GetCodecInfo(_, _, _))
