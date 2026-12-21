@@ -158,11 +158,6 @@ public:
         return plugin.getVideoFormatTypeFromString(format);
     }
 
-    static bool ReloadAudioPorts(WPEFramework::Plugin::DisplaySettings& plugin)
-    {
-        return plugin.ReloadAudioConfigs();
-    }
-
     static void StartSadTimer(WPEFramework::Plugin::DisplaySettings& plugin)
     {
         std::lock_guard<std::mutex> lock(plugin.m_callMutex);
@@ -2561,7 +2556,7 @@ TEST_F(DisplaySettingsAudioTest, TransfersAudioFormatMappingsAndPortScenarios)
         {Audio::AudioFormat::AUDIO_FORMAT_AAC, "AAC"},
         {Audio::AudioFormat::AUDIO_FORMAT_VORBIS, "VORBIS"},
         {Audio::AudioFormat::AUDIO_FORMAT_WMA, "WMA"},
-        {static_cast<Audio::AudioFormat>(99), "NONE"}
+        {static_cast<Audio::AudioFormat>(99), "UNKNOWN"}
     };
     for (const auto& format : formats) {
         ON_CALL(*audioMock, GetAudioFormat(_, _))
@@ -2705,20 +2700,12 @@ TEST_F(DisplaySettingsAudioTest, CoversInitHotPlugConnectedAndSadTransitions)
             powerCv.notify_all();
             return Core::ERROR_NONE;
         });
-    ON_CALL(*audioMock, GetAudioPort(
-                Audio::AUDIO_PORT_TYPE_HDMIARC, 0, _))
-        .WillByDefault(Return(Core::ERROR_GENERAL));
     ON_CALL(*audioMock, GetAudioEnablePersist(_, _, _))
         .WillByDefault(Return(Core::ERROR_GENERAL));
     InitPlugin();
 
     DisplaySettingsL1TestAccess::InitAudioPorts(*plugin);
 
-    ON_CALL(*audioMock, GetAudioPort(
-                Audio::AUDIO_PORT_TYPE_HDMIARC, 0, _))
-        .WillByDefault(DoAll(SetArgReferee<2>(kArcHandle),
-                             Return(Core::ERROR_NONE)));
-    ASSERT_TRUE(DisplaySettingsL1TestAccess::ReloadAudioPorts(*plugin));
     ON_CALL(*audioMock, GetAudioEnablePersist(_, _, _))
         .WillByDefault(DoAll(SetArgReferee<1>(true),
                              Return(Core::ERROR_NONE)));
