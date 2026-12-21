@@ -153,6 +153,22 @@ public:
         plugin.onAudioDeviceConnectedStatusEventHandler(parameters);
     }
 
+    static void HdmiHotPlug(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        int port,
+        bool connected)
+    {
+        plugin.OnDSHDMIInEventHotPlug(port, connected);
+    }
+
+    static void AudioOutHotPlug(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        int portType,
+        bool connected)
+    {
+        plugin.OnDSAudioOutHotPlug(portType, connected);
+    }
+
     static void PowerModeChanged(
         WPEFramework::Plugin::DisplaySettings& plugin,
         Exchange::IPowerManager::PowerState current,
@@ -2728,6 +2744,115 @@ TEST_F(DisplaySettingsL2Test, ExercisesAudioFormatUpdateEvent)
     m_audioFormatUpdateCB(dsAUDIO_FORMAT_PCM);
     m_audioFormatUpdateCB(static_cast<dsAudioFormat_t>(1));
     WaitForEventDispatch();
+}
+
+TEST_F(DisplaySettingsL2Test, CoversScreenshotDisplayAudioAndHotPlugBranches)
+{
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result));
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    Plugin::DisplaySettings* displaySettings =
+        Plugin::DisplaySettings::_instance;
+    ASSERT_NE(displaySettings, nullptr);
+
+    DisplaySettingsL2TestAccess::SetArcState(
+        *displaySettings, true, 0, true,
+        Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED);
+    DisplaySettingsL2TestAccess::HdmiHotPlug(
+        *displaySettings, -1, false);
+    DisplaySettingsL2TestAccess::HdmiHotPlug(
+        *displaySettings, 0, false);
+    DisplaySettingsL2TestAccess::SetArcState(
+        *displaySettings, false, 0, false,
+        Plugin::DisplaySettings::AUDIO_DEVICE_SAD_CLEARED);
+    DisplaySettingsL2TestAccess::HdmiHotPlug(
+        *displaySettings, -1, false);
+
+    for (const int portType : {
+             static_cast<int>(
+                 Exchange::IDeviceSettingsAudio::AudioPortType::AUDIO_PORT_TYPE_HDMI),
+             static_cast<int>(
+                 Exchange::IDeviceSettingsAudio::AudioPortType::AUDIO_PORT_TYPE_HDMIARC),
+             static_cast<int>(
+                 Exchange::IDeviceSettingsAudio::AudioPortType::AUDIO_PORT_TYPE_SPDIF),
+             static_cast<int>(
+                 Exchange::IDeviceSettingsAudio::AudioPortType::AUDIO_PORT_TYPE_HEADPHONE)}) {
+        DisplaySettingsL2TestAccess::AudioOutHotPlug(
+            *displaySettings, portType, true);
+        DisplaySettingsL2TestAccess::AudioOutHotPlug(
+            *displaySettings, portType, false);
+    }
+
+    ON_CALL(*p_dsAudioHalMock, dsAudioOutIsConnected(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke([](intptr_t, bool* connected) {
+            *connected = true;
+            return dsERR_NONE;
+        }));
+    JsonObject connected;
+    invoke("getConnectedAudioPorts", connected);
+    ON_CALL(*p_dsAudioHalMock, dsAudioOutIsConnected(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke([](intptr_t, bool* connected) {
+            *connected = false;
+            return dsERR_NONE;
+        }));
+    invoke("getConnectedAudioPorts", connected);
+
+    const std::vector<dsVideoZoom_t> zooms = {
+        static_cast<dsVideoZoom_t>(0),
+        static_cast<dsVideoZoom_t>(1),
+        static_cast<dsVideoZoom_t>(2),
+        static_cast<dsVideoZoom_t>(3),
+        static_cast<dsVideoZoom_t>(4),
+        static_cast<dsVideoZoom_t>(5),
+        static_cast<dsVideoZoom_t>(8),
+        static_cast<dsVideoZoom_t>(9),
+        static_cast<dsVideoZoom_t>(10),
+        static_cast<dsVideoZoom_t>(11),
+        static_cast<dsVideoZoom_t>(-1)
+    };
+    for (const dsVideoZoom_t zoom : zooms) {
+        ON_CALL(*p_dsVideoDeviceHalMock, dsGetDFC(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [zoom](intptr_t, dsVideoZoom_t* value) {
+                    *value = zoom;
+                    return dsERR_NONE;
+                }));
+        JsonObject parameters;
+        invoke("getZoomSetting", parameters);
+    }
+    ON_CALL(*p_dsVideoDeviceHalMock, dsGetDFC(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    JsonObject zoomFailure;
+    invoke("getZoomSetting", zoomFailure);
+
+    ON_CALL(*p_dsVideoDeviceHalMock, dsSetDFC(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_NONE));
+    for (const char* zoom : {
+             "NONE", "FULL", "LB_16_9", "LB_14_9", "CCO",
+             "PAN_SCAN", "PLATFORM", "16_9_ZOOM",
+             "PILLARBOX_4_3", "WIDE_4_3", "invalid"}) {
+        JsonObject parameters;
+        parameters["zoomSetting"] = zoom;
+        invoke("setZoomSetting", parameters);
+    }
+    ON_CALL(*p_dsVideoDeviceHalMock, dsSetDFC(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    JsonObject setZoomFailure;
+    setZoomFailure["zoomSetting"] = "FULL";
+    invoke("setZoomSetting", setZoomFailure);
+
+    ON_CALL(*p_dsVideoDeviceHalMock, dsGetHDRCapabilities(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke([](intptr_t, int* capabilities) {
+            *capabilities = 0x7FFFFFFF;
+            return dsERR_NONE;
+        }));
+    JsonObject hdr;
+    invoke("getSettopHDRSupport", hdr);
+    invoke("getTVHDRCapabilities", hdr);
 }
 
 TEST_F(DisplaySettingsL2Test, ExercisesAtmosCapabilityEvent)
