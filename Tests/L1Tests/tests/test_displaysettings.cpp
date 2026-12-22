@@ -386,7 +386,7 @@ public:
     static void StoreVideoResolutions(
         WPEFramework::Plugin::DisplaySettings& plugin,
         VideoPortApi::VideoPort type,
-        std::vector<VideoPortResolution> resolutions)
+        std::vector<WPEFramework::Plugin::VideoPortResolution> resolutions)
     {
         plugin.storeVideoPortResolutionsForType(type, std::move(resolutions));
     }
@@ -3660,6 +3660,7 @@ TEST_F(DisplaySettingsAudioTest, CoversExactRemainingAudioAndDisplayScenarios)
         SetArcConnected(connected);
         for (const char* port : {
                  "HDMI0", "SPDIF0", "SPEAKER0", "HEADPHONE0", "HDMI_ARC0"}) {
+            const std::string portName(port);
             for (const StereoMode mode : {
                      Audio::AUDIO_STEREO_MONO,
                      Audio::AUDIO_STEREO_STEREO,
@@ -3668,16 +3669,16 @@ TEST_F(DisplaySettingsAudioTest, CoversExactRemainingAudioAndDisplayScenarios)
                      Audio::AUDIO_STEREO_DD,
                      Audio::AUDIO_STEREO_DDPLUS}) {
                 SetStereoMode(
-                    port == "HDMI0" ? kHdmiHandle :
-                    port == "SPDIF0" ? kSpdifHandle :
-                    port == "SPEAKER0" ? kSpeakerHandle :
-                    port == "HEADPHONE0" ? kHeadphoneHandle : kArcHandle,
+                    portName == "HDMI0" ? kHdmiHandle :
+                    portName == "SPDIF0" ? kSpdifHandle :
+                    portName == "SPEAKER0" ? kSpeakerHandle :
+                    portName == "HEADPHONE0" ? kHeadphoneHandle : kArcHandle,
                     mode);
                 SetStereoAuto(
-                    port == "HDMI0" ? kHdmiHandle :
-                    port == "SPDIF0" ? kSpdifHandle :
-                    port == "SPEAKER0" ? kSpeakerHandle :
-                    port == "HEADPHONE0" ? kHeadphoneHandle : kArcHandle,
+                    portName == "HDMI0" ? kHdmiHandle :
+                    portName == "SPDIF0" ? kSpdifHandle :
+                    portName == "SPEAKER0" ? kSpeakerHandle :
+                    portName == "HEADPHONE0" ? kHeadphoneHandle : kArcHandle,
                     static_cast<int32_t>(
                         mode == Audio::AUDIO_STEREO_SURROUND));
                 JsonObject parameters;
@@ -3802,7 +3803,7 @@ TEST_F(DisplaySettingsAudioTest, CoversExactRemainingAudioAndDisplayScenarios)
                     VideoPortApi::VideoResolution::DS_VIDEO_PIXELRES_1920X1080;
                 return Core::ERROR_NONE;
             });
-    for (const auto resolution : {
+    for (const auto& resolution : {
              std::pair<int, int>{720, 480},
              std::pair<int, int>{720, 576},
              std::pair<int, int>{1280, 720},
@@ -3976,7 +3977,7 @@ TEST_F(DisplaySettingsAudioTest, CoversAttachmentFallbackAndControlBranches)
 {
     InitPlugin();
 
-    VideoPortResolution resolution{};
+    WPEFramework::Plugin::VideoPortResolution resolution{};
     resolution.name = "2160p60";
     resolution.pixelResolution =
         VideoPortApi::VideoResolution::DS_VIDEO_PIXELRES_3840X2160;
