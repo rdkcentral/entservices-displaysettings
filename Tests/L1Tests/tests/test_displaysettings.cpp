@@ -25,6 +25,7 @@
 #include <dlfcn.h>
 #include <list>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -85,6 +86,7 @@ using CodecIteratorImpl = RPC::IteratorType<CodecIterator>;
 
 const std::string kDsCallsign    = "org.rdk.DeviceSettings";
 const std::string kPowerCallsign = "org.rdk.PowerManager";
+
 
 // Handles returned by the mocked GetAudioPort()/GetVideoPort().
 constexpr int32_t kHdmiHandle          = 10;
@@ -351,6 +353,19 @@ public:
         plugin.m_clientRegisteredEventNames.clear();
     }
 
+    static void AddCecSubscription(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        const char* eventName)
+    {
+        plugin.m_clientRegisteredEventNames.emplace_back(eventName);
+    }
+
+    static void StopCecAndUnsubscribe(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.stopCecTimeAndUnsubscribeEvent();
+    }
+
     static void QueueMessage(WPEFramework::Plugin::DisplaySettings& plugin,
                             WPEFramework::Plugin::DisplaySettings::msg_t message)
     {
@@ -489,24 +504,6 @@ public:
         std::lock_guard<std::mutex> lock(plugin._configMutex);
         plugin._videoPortHandles[port] = handle;
         plugin._configLoaded.store(true, std::memory_order_release);
-    }
-
-    static void ResetResolutionCache(
-        WPEFramework::Plugin::DisplaySettings& plugin)
-    {
-        plugin.isResCacheUpdated = false;
-    }
-
-    static void SetConnectedDisplayCache(
-        WPEFramework::Plugin::DisplaySettings& plugin)
-    {
-        plugin.isDisplayConnectedCacheUpdated = true;
-    }
-
-    static void ResetConnectedDisplayCache(
-        WPEFramework::Plugin::DisplaySettings& plugin)
-    {
-        plugin.isDisplayConnectedCacheUpdated = false;
     }
 
     static void SetArcState(WPEFramework::Plugin::DisplaySettings& plugin, int value)
@@ -4445,7 +4442,9 @@ TEST_F(DisplaySettingsAudioTest, AttachmentResolutionAndEmptyPortFallbackScenari
     Call("getSupportedResolutions", "{\"videoDisplay\":\"HDMI0\"}");
     Call("getSupportedSettopResolutions", "{}");
     SetHdmiConnected(false);
-    DisplaySettingsL1TestAccess::ResetConnectedDisplayCache(*plugin);
+    ASSERT_NE(displayHotPlugNotification, nullptr);
+    displayHotPlugNotification->OnDisplayHDMIHotPlug(
+        DisplayApi::DS_DISPLAY_EVENT_DISCONNECTED);
     Call("getSoundMode", "{}");
     Call("setSoundMode", "{\"soundMode\":\"auto\"}");
 
@@ -4501,7 +4500,9 @@ TEST_F(DisplaySettingsAudioTest, AttachmentGetterAndSetterNegativeScenarios)
 
     ON_CALL(*videoPortMock, GetVideoPortResolution(_, _, _))
         .WillByDefault(Return(Core::ERROR_GENERAL));
-    DisplaySettingsL1TestAccess::ResetResolutionCache(*plugin);
+    ASSERT_NE(videoPortNotification, nullptr);
+    VideoPortApi::ResolutionChange resolutionChange{};
+    videoPortNotification->OnResolutionPreChange(resolutionChange);
     Call("getCurrentResolution", "{\"videoDisplay\":\"HDMI0\"}");
 
     DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, true);
@@ -4537,8 +4538,9 @@ TEST_F(DisplaySettingsAudioTest, AttachmentUnavailableInterfaceAndInvalidHandleS
 
     DisplaySettingsL1TestAccess::RestoreCachedVideoHandle(
         *plugin, "HDMI0", kVideoHdmiHandle);
-    DisplaySettingsL1TestAccess::ResetResolutionCache(*plugin);
-    DisplaySettingsL1TestAccess::SetConnectedDisplayCache(*plugin);
+    ASSERT_NE(videoPortNotification, nullptr);
+    VideoPortApi::ResolutionChange resolutionChange{};
+    videoPortNotification->OnResolutionPreChange(resolutionChange);
     Call("getCurrentResolution", "{\"videoDisplay\":\"HDMI0\"}");
     Call("getTvHDRSupport", "{}");
     Call("getEnableVideoPort", "{\"videoDisplay\":\"HDMI0\"}");
@@ -4560,4 +4562,28 @@ TEST_F(DisplaySettingsAudioTest, AttachmentUnavailableInterfaceAndInvalidHandleS
 
     Call("readEDID", "{}");
     Call("readHostEDID", "{}");
+}
+
+TEST_F(DisplaySettingsAudioTest, AttachmentCecStatusExceptionsAreContained)
+{
+    InitPlugin();
+
+    EXPECT_CALL(service, QueryInterfaceByCallsign(
+        ::testing::Eq(static_cast<uint32_t>(PluginHost::IShell::ID)),
+        ::testing::Eq(std::string("org.rdk.HdmiCecSink"))))
+        .WillOnce(::testing::Throw(
+            std::runtime_error("simulated CEC service query failure")))
+        .WillRepeatedly(Return(nullptr));
+
+    DisplaySettingsL1TestAccess::InitAudioPorts(*plugin);
+}
+
+TEST_F(DisplaySettingsAudioTest, AttachmentCecClientUnsubscribesRegisteredEvents)
+{
+    InitPlugin();
+    DisplaySettingsL1TestAccess::InitializeHdmiCecClient(*plugin);
+    DisplaySettingsL1TestAccess::AddCecSubscription(
+        *plugin, "simulatedCecEvent");
+
+    DisplaySettingsL1TestAccess::StopCecAndUnsubscribe(*plugin);
 }
