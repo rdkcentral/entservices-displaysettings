@@ -184,6 +184,14 @@ public:
         plugin.OnDSAudioOutHotPlug(portType, 0, connected);
     }
 
+    static void ResolutionChanged(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        int width,
+        int height)
+    {
+        plugin.resolutionChanged(width, height);
+    }
+
     static void PowerModeChanged(
         WPEFramework::Plugin::DisplaySettings& plugin,
         Exchange::IPowerManager::PowerState current,
@@ -3145,6 +3153,112 @@ TEST_F(DisplaySettingsL2Test, CoversExactL2NegativeStateAndHalBranches)
         power["powerStatus"] = status;
         DisplaySettingsL2TestAccess::ProcessPowerStatus(
             *displaySettings, power);
+    }
+    WaitForEventDispatch();
+}
+
+TEST_F(DisplaySettingsL2Test, CoversAttachmentReachableNegativeClusters)
+{
+    Plugin::DisplaySettings* displaySettings =
+        Plugin::DisplaySettings::_instance;
+    ASSERT_NE(displaySettings, nullptr);
+
+    const auto invoke = [this](const char* method, JsonObject& parameters) {
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, method, parameters, result));
+        EXPECT_TRUE(result.HasLabel("success"));
+    };
+
+    ON_CALL(*p_dsAudioHalMock,
+            dsAudioOutIsConnected(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    JsonObject connected;
+    invoke("getConnectedAudioPorts", connected);
+    ON_CALL(*p_dsAudioHalMock,
+            dsAudioOutIsConnected(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke(
+            [](intptr_t, bool* value) {
+                *value = false;
+                return dsERR_NONE;
+            }));
+    invoke("getConnectedAudioPorts", connected);
+
+    for (const char* method : {
+             "setAssociatedAudioMixing", "getAssociatedAudioMixing",
+             "setFaderControl", "getFaderControl",
+             "setPrimaryLanguage", "getPrimaryLanguage",
+             "setSecondaryLanguage", "getSecondaryLanguage"}) {
+        JsonObject parameters;
+        parameters["audioPort"] = "missing";
+        parameters["mixing"] = true;
+        parameters["mixerBalance"] = "0";
+        parameters["lang"] = "eng";
+        invoke(method, parameters);
+    }
+
+    for (const char* method : {
+             "setAssociatedAudioMixing", "getAssociatedAudioMixing"}) {
+        JsonObject parameters;
+        parameters["audioPort"] = "HDMI0";
+        parameters["mixing"] = true;
+        invoke(method, parameters);
+    }
+
+    ON_CALL(*p_dsAudioHalMock, dsGetAudioFormat(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    JsonObject audioFormat;
+    invoke("getAudioFormat", audioFormat);
+
+    for (const int zoom : {0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 99}) {
+        ON_CALL(*p_dsVideoDeviceHalMock, dsGetDFC(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [zoom](intptr_t, dsVideoZoom_t* value) {
+                    *value = static_cast<dsVideoZoom_t>(zoom);
+                    return dsERR_NONE;
+                }));
+        JsonObject parameters;
+        invoke("getZoomSetting", parameters);
+    }
+    ON_CALL(*p_dsVideoDeviceHalMock, dsGetDFC(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    JsonObject zoomFailure;
+    invoke("getZoomSetting", zoomFailure);
+
+    ON_CALL(*p_dsDisplayHalMock,
+            dsGetDisplayAspectRatio(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    JsonObject aspect;
+    aspect["videoDisplay"] = "HDMI0";
+    invoke("getDisplayAspectRatio", aspect);
+
+    ON_CALL(*p_dsVideoDeviceHalMock,
+            dsGetHDRCapabilities(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    JsonObject format;
+    invoke("getVideoFormat", format);
+    ON_CALL(*p_dsVideoDeviceHalMock,
+            dsGetHDRCapabilities(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke(
+            [](intptr_t, int* capabilities) {
+                *capabilities = 0x7FFFFFFF;
+                return dsERR_NONE;
+            }));
+    invoke("getVideoFormat", format);
+
+    ON_CALL(*p_dsVideoPortHalMock,
+            dsIsDisplayConnected(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    for (const std::pair<int, int> dimensions : {
+             std::pair<int, int>{720, 480},
+             std::pair<int, int>{720, 576},
+             std::pair<int, int>{1280, 720},
+             std::pair<int, int>{1366, 768},
+             std::pair<int, int>{1920, 1080},
+             std::pair<int, int>{3840, 2160},
+             std::pair<int, int>{4096, 2160}}) {
+        DisplaySettingsL2TestAccess::ResolutionChanged(
+            *displaySettings, dimensions.first, dimensions.second);
     }
     WaitForEventDispatch();
 }
