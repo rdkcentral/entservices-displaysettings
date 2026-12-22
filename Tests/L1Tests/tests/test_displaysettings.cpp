@@ -383,6 +383,14 @@ public:
         plugin.resolutionChanged(width, height);
     }
 
+    static void DispatchDeviceSettingsActivated(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.Dispatch(
+            WPEFramework::Plugin::DisplaySettings::EV_DS_ACTIVATED_INIT,
+            std::make_tuple(static_cast<uint32_t>(0)));
+    }
+
     static void StoreVideoResolutions(
         WPEFramework::Plugin::DisplaySettings& plugin,
         VideoPortApi::VideoPort type,
@@ -969,6 +977,41 @@ TEST_F(DisplaySettingsAudioTest, Activation_RegistersAllDeviceSettingsNotificati
         Register("DisplaySettings", &plugin->_DSHDMIInNotification));
 
     InitPlugin();
+}
+
+TEST_F(DisplaySettingsAudioTest, DeviceSettingsActivationInitializesAudioPortsWhenOn)
+{
+    std::mutex initMutex;
+    std::condition_variable initCv;
+    size_t initCalls = 0;
+    ON_CALL(*audioMock, GetAudioEnablePersist(_, _, _))
+        .WillByDefault([&](const int32_t, bool&, std::string&) {
+            {
+                std::lock_guard<std::mutex> lock(initMutex);
+                ++initCalls;
+            }
+            initCv.notify_all();
+            return Core::ERROR_NONE;
+        });
+    ON_CALL(*powerMock, GetPowerState(_, _))
+        .WillByDefault([this](Exchange::IPowerManager::PowerState& current,
+                              Exchange::IPowerManager::PowerState& previous) {
+            current = Exchange::IPowerManager::POWER_STATE_ON;
+            previous = Exchange::IPowerManager::POWER_STATE_STANDBY;
+            {
+                std::lock_guard<std::mutex> lock(powerMutex);
+                ++powerStateQueries;
+            }
+            powerCv.notify_all();
+            return Core::ERROR_NONE;
+        });
+    InitPlugin();
+
+    DisplaySettingsL1TestAccess::DispatchDeviceSettingsActivated(*plugin);
+    std::unique_lock<std::mutex> lock(initMutex);
+    EXPECT_TRUE(initCv.wait_for(
+        lock, std::chrono::seconds(2),
+        [&] { return initCalls >= audioPorts.size(); }));
 }
 
 TEST_F(DisplaySettingsAudioTest, DeviceSettingsEvents_AreForwardedByNotificationDelegates)
