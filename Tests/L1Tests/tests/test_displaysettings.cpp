@@ -84,7 +84,7 @@ constexpr int32_t kSpdifHandle         = 13;
 constexpr int32_t kHeadphoneHandle     = 14;
 constexpr int32_t kVideoHdmiHandle     = 20;
 constexpr int32_t kVideoInternalHandle = 21;
-constexpr int32_t kDisplayHdmiHandle   = 30;
+constexpr int32_t kDisplayHdmiHandle   = 40;
 
 const SurroundMode kSurroundDdAndDdPlus = static_cast<SurroundMode>(
     VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DD | VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_DDPLUS);
@@ -596,12 +596,6 @@ protected:
                 configs.videoPortTypes = videoPortTypes;
                 configs.videoPorts = videoPorts;
                 configs.videoPortResolutions = videoPortResolutions;
-                return Core::ERROR_NONE;
-            });
-        ON_CALL(*displayMock, GetDisplay(_, _, _))
-            .WillByDefault([](const DisplayApi::DisplayPortType,
-                              const int32_t, int32_t& handle) -> Core::hresult {
-                handle = kDisplayHdmiHandle;
                 return Core::ERROR_NONE;
             });
         ON_CALL(*audioMock, GetAudioPort(_, _, _))
