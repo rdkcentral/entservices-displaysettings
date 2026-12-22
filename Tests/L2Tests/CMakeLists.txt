@@ -25,13 +25,14 @@ find_package(${NAMESPACE}Plugins REQUIRED)
 set(CEC_TEST_PLUGIN_NAME HdmiCecSink)
 set(CEC_TEST_MODULE_NAME ${NAMESPACE}${CEC_TEST_PLUGIN_NAME})
 add_library(${CEC_TEST_MODULE_NAME} SHARED
-    tests/HdmiCecSinkTestService.cpp)
+    tests/DisplaySettings_L2Test.cpp)
 set_target_properties(${CEC_TEST_MODULE_NAME} PROPERTIES
     CXX_STANDARD 14
     CXX_STANDARD_REQUIRED YES)
 target_compile_options(${CEC_TEST_MODULE_NAME} PRIVATE
     -fno-profile-arcs -fno-test-coverage)
 target_compile_definitions(${CEC_TEST_MODULE_NAME} PRIVATE
+    HDMI_CEC_SINK_TEST_SERVICE
     MODULE_NAME=Plugin_${CEC_TEST_PLUGIN_NAME})
 target_link_libraries(${CEC_TEST_MODULE_NAME} PRIVATE
     ${NAMESPACE}Plugins::${NAMESPACE}Plugins)
