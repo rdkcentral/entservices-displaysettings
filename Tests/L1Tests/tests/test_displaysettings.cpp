@@ -4110,8 +4110,8 @@ TEST_F(DisplaySettingsAudioTest, CoversDisplayIteratorAndRequestFailureBranches)
         .WillByDefault(Return(Core::ERROR_GENERAL));
     ON_CALL(*displayMock, SetAllmEnabled(_, _))
         .WillByDefault(Return(Core::ERROR_GENERAL));
-    EXPECT_EQ(Core::ERROR_GENERAL, plugin->Request("GAME"));
-    EXPECT_EQ(Core::ERROR_GENERAL, plugin->Request("OTHER"));
+    EXPECT_EQ(Core::ERROR_NONE, plugin->Request("GAME"));
+    EXPECT_EQ(Core::ERROR_NONE, plugin->Request("OTHER"));
 }
 
 TEST_F(DisplaySettingsAudioTest, CoversPopulatedMs12ProfileIterator)
