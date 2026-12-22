@@ -1,117 +1,3 @@
-#ifdef HDMI_CEC_SINK_TEST_SERVICE
-
-#include <plugins/plugins.h>
-
-MODULE_NAME_DECLARATION(BUILD_REFERENCE)
-
-namespace WPEFramework {
-namespace Plugin {
-
-class HdmiCecSink : public PluginHost::IPlugin, public PluginHost::JSONRPC {
-public:
-    HdmiCecSink(const HdmiCecSink&) = delete;
-    HdmiCecSink& operator=(const HdmiCecSink&) = delete;
-
-    HdmiCecSink()
-        : PluginHost::JSONRPC()
-    {
-        Register<JsonObject, JsonObject>(
-            "setTestResult", &HdmiCecSink::SetTestResult, this);
-        Register<JsonObject, JsonObject>(
-            "setupARCRouting", &HdmiCecSink::Success, this);
-        Register<JsonObject, JsonObject>(
-            "getEnabled", &HdmiCecSink::Enabled, this);
-        Register<JsonObject, JsonObject>(
-            "getAudioDeviceConnectedStatus", &HdmiCecSink::Connected, this);
-        Register<JsonObject, JsonObject>(
-            "sendAudioDevicePowerOnMessage", &HdmiCecSink::Success, this);
-        Register<JsonObject, JsonObject>(
-            "requestShortAudioDescriptor", &HdmiCecSink::Success, this);
-        Register<JsonObject, JsonObject>(
-            "requestAudioDevicePowerStatus", &HdmiCecSink::Success, this);
-        Register<JsonObject, JsonObject>(
-            "sendGetAudioStatusMessage", &HdmiCecSink::Success, this);
-        Register<JsonObject, JsonObject>(
-            "sendUserControlPressed", &HdmiCecSink::Success, this);
-    }
-
-    ~HdmiCecSink() override = default;
-
-    const string Initialize(PluginHost::IShell*) override
-    {
-        return string();
-    }
-
-    void Deinitialize(PluginHost::IShell*) override
-    {
-    }
-
-    string Information() const override
-    {
-        return string();
-    }
-
-    BEGIN_INTERFACE_MAP(HdmiCecSink)
-        INTERFACE_ENTRY(PluginHost::IPlugin)
-        INTERFACE_ENTRY(PluginHost::IDispatcher)
-    END_INTERFACE_MAP
-
-private:
-    uint32_t SetTestResult(
-        const JsonObject& parameters,
-        JsonObject& response)
-    {
-        _success = parameters.HasLabel("success")
-            ? parameters["success"].Boolean()
-            : true;
-        _enabled = parameters.HasLabel("enabled")
-            ? parameters["enabled"].Boolean()
-            : _success;
-        _connected = parameters.HasLabel("connected")
-            ? parameters["connected"].Boolean()
-            : _success;
-        response["success"] = true;
-        return Core::ERROR_NONE;
-    }
-
-    uint32_t Success(
-        const JsonObject&,
-        JsonObject& response)
-    {
-        response["success"] = _success;
-        return Core::ERROR_NONE;
-    }
-
-    uint32_t Enabled(
-        const JsonObject&,
-        JsonObject& response)
-    {
-        response["success"] = _success;
-        response["enabled"] = _enabled;
-        return Core::ERROR_NONE;
-    }
-
-    uint32_t Connected(
-        const JsonObject&,
-        JsonObject& response)
-    {
-        response["success"] = _success;
-        response["connected"] = _connected;
-        return Core::ERROR_NONE;
-    }
-
-    bool _success{true};
-    bool _enabled{true};
-    bool _connected{true};
-};
-
-SERVICE_REGISTRATION(HdmiCecSink, 1, 0, 0);
-
-} // namespace Plugin
-} // namespace WPEFramework
-
-#else
-
 /*
 * If not stated otherwise in this file or this component's LICENSE file the
 * following copyright and licenses apply:
@@ -766,7 +652,6 @@ protected:
     {
         DeactivateAndWait("org.rdk.DisplaySettings");
         DeactivateAndWait("org.rdk.DeviceSettings");
-        DeactivateAndWait("org.rdk.HdmiCecSink");
         DeactivateAndWait("org.rdk.PowerManager");
     }
 };
@@ -2915,7 +2800,6 @@ TEST_F(DisplaySettingsL2Test, TransfersL1HdrAspectAndAtmosEnumMatrices)
     }
     WaitForEventDispatch();
 }
-
 TEST_F(DisplaySettingsL2Test, ExercisesColorDepthAndProfileBranches)
 {
     const auto invoke = [this](const char* method, JsonObject& parameters) {
@@ -2996,7 +2880,6 @@ TEST_F(DisplaySettingsL2Test, ExercisesVideoFormatUpdateEvent)
     m_videoFormatUpdateCB(dsHDRSTANDARD_HLG);
     WaitForEventDispatch();
 }
-
 TEST_F(DisplaySettingsL2Test, ExercisesAudioOutputHotPlugEvent)
 {
     ASSERT_NE(m_audioOutConnectCB, nullptr);
@@ -3094,44 +2977,6 @@ TEST_F(DisplaySettingsL2Test, ExpandsHotPlugConnectedAndSadStateTransitions)
 
     DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
     DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
-    WaitForEventDispatch();
-}
-
-TEST_F(DisplaySettingsL2Test, ExercisesActiveHdmiCecJsonRpcService)
-{
-    Plugin::DisplaySettings* displaySettings =
-        Plugin::DisplaySettings::_instance;
-    ASSERT_NE(displaySettings, nullptr);
-    ActivateAndWait("org.rdk.HdmiCecSink");
-
-    const auto configureService = [this](
-        bool success, bool enabled, bool connected) {
-        JsonObject parameters;
-        parameters["success"] = success;
-        parameters["enabled"] = enabled;
-        parameters["connected"] = connected;
-        JsonObject result;
-        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
-            "org.rdk.HdmiCecSink.1", "setTestResult",
-            parameters, result));
-        EXPECT_TRUE(result["success"].Boolean());
-    };
-
-    configureService(true, true, true);
-    DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
-    DisplaySettingsL2TestAccess::CECUnavailablePaths(*displaySettings);
-
-    configureService(false, false, false);
-    DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
-    DisplaySettingsL2TestAccess::CECUnavailablePaths(*displaySettings);
-
-    DisplaySettingsL2TestAccess::SetArcState(
-        *displaySettings, true,
-        static_cast<int>(
-            Exchange::IDeviceSettingsAudio::AudioARCType::AUDIO_ARCTYPE_ARC),
-        false, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_REQUESTED);
-    DisplaySettingsL2TestAccess::CheckCec(*displaySettings);
-    DisplaySettingsL2TestAccess::AudioLifecycle(*displaySettings);
     WaitForEventDispatch();
 }
 
@@ -3870,5 +3715,3 @@ TEST_F(DisplaySettingsL2Test, ProducerCallbacksCoverInlineNotificationPaths)
 
     WaitForEventDispatch();
 }
-
-#endif
