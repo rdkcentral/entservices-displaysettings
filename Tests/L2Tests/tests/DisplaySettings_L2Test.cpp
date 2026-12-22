@@ -3477,14 +3477,13 @@ TEST_F(DisplaySettingsL2Test, CoversAttachmentSoundArcAndResolutionEdges)
 
     for (const char* resolution : {
              "2160p60", "4096x2160", "unknown"}) {
-        ON_CALL(*p_dsVideoPortHalMock, dsGetResolution(::testing::_))
+        ON_CALL(*p_dsVideoPortHalMock,
+                dsGetResolution(::testing::_, ::testing::_))
             .WillByDefault(::testing::Invoke(
-                [resolution](dsVideoPortGetResolutionParam_t* value) {
+                [resolution](intptr_t, dsVideoPortResolution_t* value) {
                     std::strncpy(
-                        value->resolution.name, resolution,
-                        sizeof(value->resolution.name) - 1);
-                    value->resolution.name[
-                        sizeof(value->resolution.name) - 1] = '\0';
+                        value->name, resolution, sizeof(value->name) - 1);
+                    value->name[sizeof(value->name) - 1] = '\0';
                     return dsERR_NONE;
                 }));
         JsonObject parameters;
