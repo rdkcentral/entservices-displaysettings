@@ -22,6 +22,30 @@ set(THUNDER_PORT 9998)
 
 find_package(${NAMESPACE}Plugins REQUIRED)
 
+set(CEC_TEST_PLUGIN_NAME HdmiCecSink)
+set(CEC_TEST_MODULE_NAME ${NAMESPACE}${CEC_TEST_PLUGIN_NAME})
+add_library(${CEC_TEST_MODULE_NAME} SHARED
+    tests/DisplaySettings_L2Test.cpp)
+set_target_properties(${CEC_TEST_MODULE_NAME} PROPERTIES
+    CXX_STANDARD 14
+    CXX_STANDARD_REQUIRED YES)
+target_compile_options(${CEC_TEST_MODULE_NAME} PRIVATE
+    -fno-profile-arcs -fno-test-coverage)
+target_compile_definitions(${CEC_TEST_MODULE_NAME} PRIVATE
+    HDMI_CEC_SINK_TEST_SERVICE
+    MODULE_NAME=Plugin_${CEC_TEST_PLUGIN_NAME})
+target_link_libraries(${CEC_TEST_MODULE_NAME} PRIVATE
+    ${NAMESPACE}Plugins::${NAMESPACE}Plugins)
+install(TARGETS ${CEC_TEST_MODULE_NAME}
+    DESTINATION lib/${STORAGE_DIRECTORY}/plugins)
+set(SAVED_PLUGIN_NAME ${PLUGIN_NAME})
+set(SAVED_MODULE_NAME ${MODULE_NAME})
+set(PLUGIN_NAME ${CEC_TEST_PLUGIN_NAME})
+set(MODULE_NAME ${CEC_TEST_MODULE_NAME})
+write_config(${CEC_TEST_PLUGIN_NAME})
+set(PLUGIN_NAME ${SAVED_PLUGIN_NAME})
+set(MODULE_NAME ${SAVED_MODULE_NAME})
+
 if(PLUGIN_DISPLAYSETTINGS)
     set(SRC_FILES ${SRC_FILES} tests/DisplaySettings_L2Test.cpp)
 endif()
