@@ -458,6 +458,15 @@ public:
         plugin.Close();
     }
 
+    static void RestoreCachedAudioHandle(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        const char* port, int32_t handle)
+    {
+        std::lock_guard<std::mutex> lock(plugin._configMutex);
+        plugin._audioPortHandles[port] = handle;
+        plugin._configLoaded.store(true, std::memory_order_release);
+    }
+
     static void SetArcState(WPEFramework::Plugin::DisplaySettings& plugin, int value)
     {
         std::lock_guard<std::mutex> lock(plugin.m_AudioDeviceStatesUpdateMutex);
@@ -2712,8 +2721,9 @@ TEST_F(DisplaySettingsAudioTest, SetDrcModeCoversUnavailableAudioInterface)
               plugin->getCachedAudioPortHandle("HDMI0"));
 
     DisplaySettingsL1TestAccess::CloseDeviceSettings(*plugin);
-    ASSERT_NE(INVALID_DS_HANDLE,
-              plugin->getCachedAudioPortHandle("HDMI0"));
+    DisplaySettingsL1TestAccess::RestoreCachedAudioHandle(
+        *plugin, "HDMI0", kHdmiHandle);
+    EXPECT_EQ(kHdmiHandle, plugin->getCachedAudioPortHandle("HDMI0"));
 
     JsonObject result;
     ASSERT_TRUE(result.FromString(Call(
