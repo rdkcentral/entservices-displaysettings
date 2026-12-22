@@ -386,7 +386,7 @@ public:
     static void DispatchDeviceSettingsActivated(
         WPEFramework::Plugin::DisplaySettings& plugin)
     {
-        plugin.Dispatch(
+        plugin.dispatchEvent(
             WPEFramework::Plugin::DisplaySettings::EV_DS_ACTIVATED_INIT,
             std::make_tuple(static_cast<uint32_t>(0)));
     }
@@ -1007,11 +1007,14 @@ TEST_F(DisplaySettingsAudioTest, DeviceSettingsActivationInitializesAudioPortsWh
         });
     InitPlugin();
 
+    const size_t callsAfterInitialize = initCalls;
     DisplaySettingsL1TestAccess::DispatchDeviceSettingsActivated(*plugin);
     std::unique_lock<std::mutex> lock(initMutex);
     EXPECT_TRUE(initCv.wait_for(
         lock, std::chrono::seconds(2),
-        [&] { return initCalls >= audioPorts.size(); }));
+        [&] {
+            return initCalls >= callsAfterInitialize + audioPorts.size();
+        }));
 }
 
 TEST_F(DisplaySettingsAudioTest, DeviceSettingsEvents_AreForwardedByNotificationDelegates)

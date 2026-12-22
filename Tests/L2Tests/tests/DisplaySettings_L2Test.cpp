@@ -3455,7 +3455,7 @@ TEST_F(DisplaySettingsL2Test, CoversAttachmentReachableNegativeClusters)
     ON_CALL(*p_dsVideoPortHalMock,
             dsIsDisplayConnected(::testing::_, ::testing::_))
         .WillByDefault(::testing::Return(dsERR_GENERAL));
-    for (const std::pair<int, int> dimensions : {
+    for (const std::pair<int, int>& dimensions : {
              std::pair<int, int>{720, 480},
              std::pair<int, int>{720, 576},
              std::pair<int, int>{1280, 720},
@@ -3477,11 +3477,14 @@ TEST_F(DisplaySettingsL2Test, CoversAttachmentSoundArcAndResolutionEdges)
 
     for (const char* resolution : {
              "2160p60", "4096x2160", "unknown"}) {
-        ON_CALL(*p_dsVideoPortHalMock,
-                dsGetVideoPortResolution(::testing::_, ::testing::_, ::testing::_))
+        ON_CALL(*p_dsVideoPortHalMock, dsGetResolution(::testing::_))
             .WillByDefault(::testing::Invoke(
-                [resolution](intptr_t, dsVideoPortResolution_t* value, bool) {
-                    value->name = resolution;
+                [resolution](dsVideoPortGetResolutionParam_t* value) {
+                    std::strncpy(
+                        value->resolution.name, resolution,
+                        sizeof(value->resolution.name) - 1);
+                    value->resolution.name[
+                        sizeof(value->resolution.name) - 1] = '\0';
                     return dsERR_NONE;
                 }));
         JsonObject parameters;
