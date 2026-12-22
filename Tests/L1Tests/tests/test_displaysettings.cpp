@@ -383,6 +383,21 @@ public:
         plugin.resolutionChanged(width, height);
     }
 
+    static void StoreVideoResolutions(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        VideoPortApi::VideoPort type,
+        std::vector<VideoPortResolution> resolutions)
+    {
+        plugin.storeVideoPortResolutionsForType(type, std::move(resolutions));
+    }
+
+    static void SetRequestSadRetrigger(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        bool value)
+    {
+        plugin.m_requestSadRetrigger = value;
+    }
+
     template <typename Notification>
     static void QueryNotification(Notification& notification, uint32_t id)
     {
@@ -3955,6 +3970,147 @@ TEST_F(DisplaySettingsAudioTest, CoversRemainingParserScartAndHdrCapabilityBranc
     ON_CALL(*videoDeviceMock, GetHDRCapabilities(_, _))
         .WillByDefault(Return(Core::ERROR_GENERAL));
     Call("getVideoFormat", "{\"videoPort\":\"HDMI0\"}");
+}
+
+TEST_F(DisplaySettingsAudioTest, CoversAttachmentFallbackAndControlBranches)
+{
+    InitPlugin();
+
+    VideoPortResolution resolution{};
+    resolution.name = "2160p60";
+    resolution.pixelResolution =
+        VideoPortApi::VideoResolution::DS_VIDEO_PIXELRES_3840X2160;
+    DisplaySettingsL1TestAccess::StoreVideoResolutions(
+        *plugin, VideoPortApi::DS_VIDEO_PORT_TYPE_HDMI, {resolution});
+    JsonObject supported;
+    ASSERT_TRUE(supported.FromString(
+        Call("getSupportedSettopResolutions", "{}")));
+    EXPECT_TRUE(supported.HasLabel("supportedSettopResolutions"));
+
+    Call("getSupportedAudioModes", "{}");
+    Call("getSupportedAudioModes", "{\"audioPort\":\"SPDIF0\"}");
+    Call("getSupportedAudioModes", "{\"audioPort\":\"HDMI_ARC0\"}");
+
+    ON_CALL(*videoPortMock, GetVideoPortResolution(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getCurrentResolution", "{\"videoDisplay\":\"HDMI0\"}");
+
+    SetHdmiConnected(true);
+    SetSurroundMode(VideoPortApi::DS_VIDEO_PORT_SURROUNDMODE_NONE);
+    Call("getSoundMode", "{\"audioPort\":\"\"}");
+    ON_CALL(*videoPortMock, GetVideoPortDisplaySurroundMode(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getSoundMode", "{\"audioPort\":\"HDMI0\"}");
+
+    ON_CALL(*audioMock, SetStereoAuto(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("setSoundMode",
+         "{\"audioPort\":\"HDMI0\",\"soundMode\":\"auto\"}");
+    ON_CALL(*audioMock, GetAudioLevel(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(10.0F),
+                             Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, SetAudioLevel(_, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    Call("setVolumeLevel",
+         "{\"audioPort\":\"HDMI0\",\"volumeLevel\":\"20\"}");
+
+    ON_CALL(*audioMock, GetAudioVolumeLeveller(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getVolumeLeveller", "{\"audioPort\":\"HDMI0\"}");
+    ON_CALL(*audioMock, GetAudioBassEnhancer(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getBassEnhancer", "{\"audioPort\":\"HDMI0\"}");
+    ON_CALL(*audioMock, GetAudioMS12Profile(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getMS12AudioProfile", "{\"audioPort\":\"HDMI0\"}");
+    Call("getMS12AudioProfile", "{\"audioPort\":\"missing\"}");
+
+    Call("setFaderControl",
+         "{\"audioPort\":\"HDMI0\",\"mixerBalance\":\"33\"}");
+    ON_CALL(*audioMock, GetAudioPrimaryLanguage(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetAudioSecondaryLanguage(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getPrimaryLanguage", "{\"audioPort\":\"HDMI0\"}");
+    Call("getSecondaryLanguage", "{\"audioPort\":\"HDMI0\"}");
+
+    ON_CALL(*audioMock, GetStereoAuto(kArcHandle, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(1),
+                             Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, SetStereoAuto(kArcHandle, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, true);
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+    DisplaySettingsL1TestAccess::SetSadState(
+        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_RECEIVED);
+    DisplaySettingsL1TestAccess::SetRequestSadRetrigger(*plugin, false);
+    DisplaySettingsL1TestAccess::CheckSad(*plugin);
+
+    JsonObject getArc;
+    getArc["audioPort"] = "HDMI_ARC0";
+    std::string params;
+    getArc.ToString(params);
+    Call("getEnableAudioPort", params);
+
+    JsonObject systemAudioMode;
+    systemAudioMode["audioMode"] = "Off";
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, true);
+    DisplaySettingsL1TestAccess::SystemAudioMode(*plugin, systemAudioMode);
+
+    JsonObject connected;
+    connected["audioDeviceConnected"] = "false";
+    DisplaySettingsL1TestAccess::SetSadState(
+        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED);
+    DisplaySettingsL1TestAccess::AudioDeviceConnected(*plugin, connected);
+
+    DisplaySettingsL1TestAccess::SetArcState(
+        *plugin, Plugin::DisplaySettings::ARC_STATE_ARC_TERMINATED);
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, false);
+    DisplaySettingsL1TestAccess::SetCecEnabled(*plugin, true);
+    ON_CALL(*audioMock, GetSupportedARCTypes(_, _))
+        .WillByDefault(DoAll(
+            SetArgReferee<1>(static_cast<int32_t>(
+                Audio::AudioARCType::AUDIO_ARCTYPE_ARC)),
+            Return(Core::ERROR_NONE)));
+    for (int retry = 0; retry < 4; ++retry) {
+        DisplaySettingsL1TestAccess::CheckArc(*plugin);
+    }
+}
+
+TEST_F(DisplaySettingsAudioTest, CoversDisplayIteratorAndRequestFailureBranches)
+{
+    InitPlugin();
+
+    DisplayApi::IDSVideoPortResolutionIterator* iterator = nullptr;
+    ON_CALL(*displayMock, GetDisplayEdid(_, _, _))
+        .WillByDefault(
+            [&iterator](
+                const int32_t,
+                DisplayApi::DisplayEDID& edid,
+                DisplayApi::IDSVideoPortResolutionIterator*& output) {
+                edid.isRepeater = true;
+                const std::list<DisplayApi::DisplayVideoPortResolution> resolutions =
+                    {};
+                output = Core::Service<
+                    RPC::IteratorType<
+                        DisplayApi::IDSVideoPortResolutionIterator>>::
+                    Create<DisplayApi::IDSVideoPortResolutionIterator>(
+                        resolutions);
+                iterator = output;
+                return Core::ERROR_NONE;
+            });
+    Call("isConnectedDeviceRepeater", "{}");
+    (void)iterator;
+
+    ON_CALL(*displayMock, SetAVIContentType(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*displayMock, SetAVIScanInformation(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*displayMock, SetAllmEnabled(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    EXPECT_EQ(Core::ERROR_GENERAL, plugin->Request("GAME"));
+    EXPECT_EQ(Core::ERROR_GENERAL, plugin->Request("OTHER"));
 }
 
 TEST_F(DisplaySettingsAudioTest, CoversPopulatedMs12ProfileIterator)
