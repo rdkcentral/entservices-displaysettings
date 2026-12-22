@@ -3602,6 +3602,127 @@ TEST_F(DisplaySettingsAudioTest, CoversTvAtmosAndAudioSelectionWithoutHdmi)
     Call("getAudioFormat", "{}");
 }
 
+TEST_F(DisplaySettingsAudioTest, RegisteredDelegatesDriveExactEventCoverage)
+{
+    ON_CALL(*audioMock, GetAudioHDMIARCPortId(kArcHandle, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(1),
+                             Return(Core::ERROR_NONE)));
+    InitPlugin();
+
+    ASSERT_NE(videoPortNotification, nullptr);
+    ASSERT_NE(audioNotification, nullptr);
+    ASSERT_NE(displayHotPlugNotification, nullptr);
+    ASSERT_NE(displayNotification, nullptr);
+    ASSERT_NE(videoDeviceNotification, nullptr);
+    ASSERT_NE(hdmiInNotification, nullptr);
+
+    struct ResolutionEvent {
+        uint32_t width;
+        uint32_t height;
+        VideoPortApi::VideoResolution pixel;
+    };
+    const std::vector<ResolutionEvent> resolutions = {
+        {720, 480, VideoPortApi::VideoResolution::DS_VIDEO_PIXELRES_720X480},
+        {720, 576, VideoPortApi::VideoResolution::DS_VIDEO_PIXELRES_720X576},
+        {1280, 720, VideoPortApi::VideoResolution::DS_VIDEO_PIXELRES_1280X720},
+        {1366, 768, VideoPortApi::VideoResolution::DS_VIDEO_PIXELRES_1366X768},
+        {1920, 1080, VideoPortApi::VideoResolution::DS_VIDEO_PIXELRES_1920X1080},
+        {3840, 2160, VideoPortApi::VideoResolution::DS_VIDEO_PIXELRES_3840X2160},
+        {4096, 2160, VideoPortApi::VideoResolution::DS_VIDEO_PIXELRES_4096X2160}
+    };
+    for (const auto& event : resolutions) {
+        size_t observed = 0;
+        ON_CALL(*videoPortMock, GetVideoPortResolution(_, _, _))
+            .WillByDefault(
+                [&event, &observed](
+                    const int32_t,
+                    VideoPortApi::VideoPortResolution& resolution,
+                    const bool) {
+                    resolution.name = "event-resolution";
+                    resolution.pixelResolution = event.pixel;
+                    ++observed;
+                    return Core::ERROR_NONE;
+                });
+        VideoPortApi::ResolutionChange change;
+        change.width = event.width;
+        change.height = event.height;
+        videoPortNotification->OnResolutionPreChange(change);
+        videoPortNotification->OnResolutionPostChange(change);
+        ASSERT_TRUE(WaitUntil(
+            [&observed] { return observed > 0; },
+            std::chrono::milliseconds(1000)));
+    }
+
+    ON_CALL(*videoPortMock, GetVideoPortResolution(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    VideoPortApi::ResolutionChange failed;
+    failed.width = 3840;
+    failed.height = 2160;
+    videoPortNotification->OnResolutionPostChange(failed);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+    ON_CALL(*audioMock, GetAudioEnablePersist(_, _, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(false),
+                             Return(Core::ERROR_GENERAL)));
+    for (const auto portType : {
+             Audio::AUDIO_PORT_TYPE_HDMI,
+             Audio::AUDIO_PORT_TYPE_HDMIARC,
+             Audio::AUDIO_PORT_TYPE_SPDIF,
+             Audio::AUDIO_PORT_TYPE_HEADPHONE}) {
+        audioNotification->OnAudioOutHotPlug(portType, 0, true);
+        audioNotification->OnAudioOutHotPlug(portType, 0, false);
+    }
+    for (const int port : {0, 1, 2}) {
+        hdmiInNotification->OnHDMIInEventHotPlug(
+            static_cast<HdmiInApi::HDMIInPort>(port), true);
+        hdmiInNotification->OnHDMIInEventHotPlug(
+            static_cast<HdmiInApi::HDMIInPort>(port), false);
+    }
+
+    for (const Audio::AudioFormat format : {
+             Audio::AUDIO_FORMAT_NONE,
+             Audio::AUDIO_FORMAT_PCM,
+             Audio::AUDIO_FORMAT_DOLBY_AC4,
+             static_cast<Audio::AudioFormat>(99)}) {
+        audioNotification->OnAudioFormatUpdate(format);
+    }
+    for (const Audio::DolbyAtmosCapability capability : {
+             Audio::DolbyAtmosCapability::AUDIO_DOLBY_ATMOS_NOT_SUPPORTED,
+             Audio::DolbyAtmosCapability::AUDIO_DOLBY_ATMOS_METADATA,
+             static_cast<Audio::DolbyAtmosCapability>(99)}) {
+        audioNotification->OnDolbyAtmosCapabilitiesChanged(capability, true);
+        audioNotification->OnDolbyAtmosCapabilitiesChanged(capability, false);
+    }
+    for (const auto event : {
+             DisplayApi::DS_DISPLAY_EVENT_CONNECTED,
+             DisplayApi::DS_DISPLAY_EVENT_DISCONNECTED}) {
+        displayHotPlugNotification->OnDisplayHDMIHotPlug(event);
+    }
+    displayNotification->OnDisplayRxSense(
+        DisplayApi::DS_DISPLAY_RXSENSE_ON);
+    displayNotification->OnDisplayRxSense(
+        DisplayApi::DS_DISPLAY_RXSENSE_OFF);
+    videoPortNotification->OnVideoFormatUpdate(
+        VideoPortApi::DS_HDRSTANDARD_HDR10);
+    videoPortNotification->OnVideoFormatUpdate(
+        VideoPortApi::DS_HDRSTANDARD_HLG);
+    videoDeviceNotification->OnZoomSettingsChanged(
+        VideoDevice::DS_VIDEO_DEVICE_ZOOM_FULL);
+
+    DisplaySettingsL1TestAccess::SetArcState(
+        *plugin, Plugin::DisplaySettings::ARC_STATE_ARC_INITIATED);
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, true);
+    DisplaySettingsL1TestAccess::SetDeviceType(
+        *plugin, static_cast<int>(
+            Audio::AudioARCType::AUDIO_ARCTYPE_ARC));
+    DisplaySettingsL1TestAccess::SetSadState(
+        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED);
+    hdmiInNotification->OnHDMIInEventHotPlug(
+        static_cast<HdmiInApi::HDMIInPort>(1), false);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+}
+
 // ===========================================================================
 // getSupportedAudioModes — HDMI0
 // ===========================================================================
