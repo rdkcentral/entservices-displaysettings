@@ -660,6 +660,7 @@ protected:
     {
         DeactivateAndWait("org.rdk.DisplaySettings");
         DeactivateAndWait("org.rdk.DeviceSettings");
+        DeactivateAndWait("org.rdk.HdmiCecSink");
         DeactivateAndWait("org.rdk.PowerManager");
     }
 };
@@ -3260,6 +3261,62 @@ TEST_F(DisplaySettingsL2Test, CoversAttachmentReachableNegativeClusters)
         DisplaySettingsL2TestAccess::ResolutionChanged(
             *displaySettings, dimensions.first, dimensions.second);
     }
+    WaitForEventDispatch();
+}
+
+TEST_F(DisplaySettingsL2Test, ExercisesExternalCecJsonRpcSuccessAndEvents)
+{
+    Plugin::DisplaySettings* displaySettings =
+        Plugin::DisplaySettings::_instance;
+    ASSERT_NE(displaySettings, nullptr);
+    ActivateAndWait("org.rdk.HdmiCecSink");
+
+    const auto configure = [this](
+        bool success, bool enabled, bool connected) {
+        JsonObject parameters;
+        parameters["success"] = success;
+        parameters["enabled"] = enabled;
+        parameters["connected"] = connected;
+        JsonObject result;
+        ASSERT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            "org.rdk.HdmiCecSink.1", "setTestResult",
+            parameters, result));
+        EXPECT_TRUE(result["success"].Boolean());
+    };
+    const auto emit = [this](const char* event, JsonObject payload) {
+        JsonObject parameters;
+        parameters["event"] = event;
+        parameters["payload"] = payload;
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            "org.rdk.HdmiCecSink.1", "emitEvent",
+            parameters, result));
+    };
+
+    configure(true, true, true);
+    DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
+    DisplaySettingsL2TestAccess::CECUnavailablePaths(*displaySettings);
+    WaitForEventDispatch();
+
+    JsonObject empty;
+    emit("arcInitiationEvent", empty);
+    emit("arcTerminationEvent", empty);
+    emit("reportCecEnabledEvent", empty);
+    emit("reportAudioDevicePowerStatus", empty);
+    emit("reportAudioStatusEvent", empty);
+    emit("setSystemAudioModeEvent", empty);
+    emit("reportAudioDeviceConnectedStatus", empty);
+
+    JsonArray descriptors;
+    descriptors.Add(0x107);
+    JsonObject sad;
+    sad["shortAudioDescriptor"] = descriptors;
+    emit("shortAudiodescriptorEvent", sad);
+    WaitForEventDispatch();
+
+    configure(false, false, false);
+    DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
+    DisplaySettingsL2TestAccess::CECUnavailablePaths(*displaySettings);
     WaitForEventDispatch();
 }
 
