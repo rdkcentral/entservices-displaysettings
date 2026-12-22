@@ -2705,6 +2705,24 @@ TEST_F(DisplaySettingsAudioTest, GetterUnavailableInterfaceAndDelayDiscoveryBran
     }
 }
 
+TEST_F(DisplaySettingsAudioTest, SetDrcModeCoversUnavailableAudioInterface)
+{
+    InitPlugin();
+    ASSERT_NE(INVALID_DS_HANDLE,
+              plugin->getCachedAudioPortHandle("HDMI0"));
+
+    DisplaySettingsL1TestAccess::CloseDeviceSettings(*plugin);
+    ASSERT_NE(INVALID_DS_HANDLE,
+              plugin->getCachedAudioPortHandle("HDMI0"));
+
+    JsonObject result;
+    ASSERT_TRUE(result.FromString(Call(
+        "setDRCMode",
+        "{\"audioPort\":\"HDMI0\",\"DRCMode\":\"1\"}")));
+    ASSERT_TRUE(result.HasLabel("success"));
+    EXPECT_FALSE(result["success"].Boolean());
+}
+
 TEST_F(DisplaySettingsAudioTest, CoversMissingInterfacesAndHandlesLineByLine)
 {
     ON_CALL(*audioMock, GetAudioPort(_, _, _))
