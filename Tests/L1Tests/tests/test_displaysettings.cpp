@@ -2234,11 +2234,22 @@ TEST_F(DisplaySettingsAudioTest, ArcPowerAndDetectionTimerMatrix)
 
 TEST_F(DisplaySettingsAudioTest, RunsDeterministicTimerAndPowerTransitionMatrix)
 {
+    std::mutex initMutex;
+    std::condition_variable initCv;
+    size_t initCalls = 0;
+    ON_CALL(*audioMock, GetAudioEnablePersist(_, _, _))
+        .WillByDefault([&](const int32_t, bool&, std::string&) {
+            {
+                std::lock_guard<std::mutex> lock(initMutex);
+                ++initCalls;
+            }
+            initCv.notify_all();
+            return Core::ERROR_NONE;
+        });
     InitPlugin();
 
     const std::vector<Exchange::IPowerManager::PowerState> states = {
         Exchange::IPowerManager::POWER_STATE_STANDBY,
-        Exchange::IPowerManager::POWER_STATE_ON,
         Exchange::IPowerManager::POWER_STATE_UNKNOWN
     };
     for (const auto current : states) {
@@ -2246,6 +2257,16 @@ TEST_F(DisplaySettingsAudioTest, RunsDeterministicTimerAndPowerTransitionMatrix)
             plugin->onPowerModeChanged(current, next);
         }
     }
+    plugin->onPowerModeChanged(
+        Exchange::IPowerManager::POWER_STATE_STANDBY,
+        Exchange::IPowerManager::POWER_STATE_ON);
+    {
+        std::unique_lock<std::mutex> lock(initMutex);
+        ASSERT_TRUE(initCv.wait_for(
+            lock, std::chrono::seconds(2),
+            [&] { return initCalls >= audioPorts.size(); }));
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
 
     for (const bool subscribed : {false, true}) {
         for (const bool detected : {false, true}) {
