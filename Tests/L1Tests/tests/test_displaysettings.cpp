@@ -3807,6 +3807,68 @@ TEST_F(DisplaySettingsAudioTest, CoversTvAtmosAndAudioSelectionWithoutHdmi)
     Call("setAudioAtmosOutputMode", "{\"enable\":false}");
     Call("setAudioAtmosOutputMode", "{\"enable\":\"invalid\"}");
 
+    const std::vector<std::pair<const char*, const char*>> hostCalls = {
+        {"setAssociatedAudioMixing",
+         "{\"mixing\":true,\"audioPort\":\"HDMI0\"}"},
+        {"getAssociatedAudioMixing", "{\"audioPort\":\"HDMI0\"}"},
+        {"setFaderControl",
+         "{\"mixerBalance\":\"-32\",\"audioPort\":\"HDMI0\"}"},
+        {"getFaderControl", "{\"audioPort\":\"HDMI0\"}"},
+        {"setPrimaryLanguage",
+         "{\"lang\":\"eng\",\"audioPort\":\"HDMI0\"}"},
+        {"getPrimaryLanguage", "{\"audioPort\":\"HDMI0\"}"},
+        {"setSecondaryLanguage",
+         "{\"lang\":\"spa\",\"audioPort\":\"HDMI0\"}"},
+        {"getSecondaryLanguage", "{\"audioPort\":\"HDMI0\"}"}
+    };
+    ON_CALL(*audioMock, SetAssociatedAudioMixing(_, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    ON_CALL(*audioMock, GetAssociatedAudioMixing(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(true),
+                             Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, SetAudioFaderControl(_, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    ON_CALL(*audioMock, GetAudioFaderControl(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(12),
+                             Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, SetAudioPrimaryLanguage(_, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    ON_CALL(*audioMock, GetAudioPrimaryLanguage(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>("eng"),
+                             Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, SetAudioSecondaryLanguage(_, _))
+        .WillByDefault(Return(Core::ERROR_NONE));
+    ON_CALL(*audioMock, GetAudioSecondaryLanguage(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>("spa"),
+                             Return(Core::ERROR_NONE)));
+    for (const auto& call : hostCalls) {
+        Call(call.first, call.second);
+    }
+
+    ON_CALL(*audioMock, SetAssociatedAudioMixing(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetAssociatedAudioMixing(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioFaderControl(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetAudioFaderControl(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioPrimaryLanguage(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetAudioPrimaryLanguage(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, SetAudioSecondaryLanguage(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    ON_CALL(*audioMock, GetAudioSecondaryLanguage(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    for (const auto& call : hostCalls) {
+        Call(call.first, call.second);
+    }
+
+    SetHdmiConnected(false);
+    Call("getAudioDelay", "{\"audioPort\":\"\"}");
+    Call("setAudioDelay", "{\"audioPort\":\"\",\"audioDelay\":\"10\"}");
+
     for (const Audio::AudioFormat format : {
              Audio::AUDIO_FORMAT_NONE,
              Audio::AUDIO_FORMAT_PCM,
@@ -3824,6 +3886,71 @@ TEST_F(DisplaySettingsAudioTest, CoversTvAtmosAndAudioSelectionWithoutHdmi)
         .WillByDefault(DoAll(SetArgReferee<1>(false),
                              Return(Core::ERROR_NONE)));
     Call("getAudioFormat", "{}");
+}
+
+TEST_F(DisplaySettingsAudioTest, CoversRemainingParserScartAndHdrCapabilityBranches)
+{
+    InitPlugin();
+
+    JsonObject invalidDolby;
+    invalidDolby["dolbyVolumeMode"] = JsonObject();
+    invalidDolby["audioPort"] = "HDMI0";
+    std::string invalidDolbyParams;
+    invalidDolby.ToString(invalidDolbyParams);
+    Call("setDolbyVolumeMode", invalidDolbyParams);
+
+    Call("setScartParameter", "{}");
+    Call("setScartParameter", "{\"scartParameter\":\"aspect\"}");
+    Call("setScartParameter",
+         "{\"scartParameter\":\"aspect\",\"scartParameterData\":\"16:9\"}");
+
+    const std::vector<int32_t> capabilityMasks = {
+        0,
+        static_cast<int32_t>(VideoPortApi::HDRStandard::DS_HDRSTANDARD_HDR10),
+        static_cast<int32_t>(VideoPortApi::HDRStandard::DS_HDRSTANDARD_HLG),
+        static_cast<int32_t>(VideoPortApi::HDRStandard::DS_HDRSTANDARD_DOLBYVISION),
+        static_cast<int32_t>(VideoPortApi::HDRStandard::DS_HDRSTANDARD_TECHNICOLORPRIME),
+        static_cast<int32_t>(VideoPortApi::HDRStandard::DS_HDRSTANDARD_HDR10PLUS),
+        static_cast<int32_t>(VideoPortApi::HDRStandard::DS_HDRSTANDARD_SDR),
+        0x7FFFFFFF
+    };
+    for (const int32_t mask : capabilityMasks) {
+        ON_CALL(*videoDeviceMock, GetHDRCapabilities(_, _))
+            .WillByDefault(DoAll(SetArgReferee<1>(mask),
+                                 Return(Core::ERROR_NONE)));
+        Call("getVideoFormat", "{\"videoPort\":\"HDMI0\"}");
+    }
+    ON_CALL(*videoDeviceMock, GetHDRCapabilities(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getVideoFormat", "{\"videoPort\":\"HDMI0\"}");
+}
+
+TEST_F(DisplaySettingsAudioTest, CoversRemainingArcPowerAndSadFailureBranches)
+{
+    InitPlugin();
+    ON_CALL(*audioMock, GetStereoAuto(_, _))
+        .WillByDefault(DoAll(SetArgReferee<1>(1),
+                             Return(Core::ERROR_NONE)));
+    ON_CALL(*audioMock, SetStereoAuto(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, true);
+    DisplaySettingsL1TestAccess::SetDeviceType(
+        *plugin, static_cast<int>(
+            Audio::AudioARCType::AUDIO_ARCTYPE_ARC));
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+    DisplaySettingsL1TestAccess::SetSadState(
+        *plugin, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_RECEIVED);
+    DisplaySettingsL1TestAccess::StartSadTimer(*plugin);
+    DisplaySettingsL1TestAccess::CheckSad(*plugin);
+
+    Call("getEnableAudioPort", "{\"audioPort\":\"HDMI_ARC0\"}");
+    DisplaySettingsL1TestAccess::SetArcState(
+        *plugin, Plugin::DisplaySettings::ARC_STATE_ARC_INITIATED);
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, true);
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, true);
+    plugin->onPowerModeChanged(
+        Exchange::IPowerManager::POWER_STATE_ON,
+        Exchange::IPowerManager::POWER_STATE_STANDBY);
 }
 
 TEST_F(DisplaySettingsAudioTest, RegisteredDelegatesDriveExactEventCoverage)
