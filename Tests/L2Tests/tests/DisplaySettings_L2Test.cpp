@@ -2918,7 +2918,6 @@ TEST_F(DisplaySettingsL2Test, TransfersL1HdrAspectAndAtmosEnumMatrices)
     WaitForEventDispatch();
 }
 
-#endif
 TEST_F(DisplaySettingsL2Test, ExercisesColorDepthAndProfileBranches)
 {
     const auto invoke = [this](const char* method, JsonObject& parameters) {
@@ -4165,3 +4164,5 @@ TEST_F(DisplaySettingsL2Test, ProducerCallbacksCoverInlineNotificationPaths)
 
     WaitForEventDispatch();
 }
+
+#endif
