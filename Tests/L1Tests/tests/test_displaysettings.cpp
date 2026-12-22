@@ -482,6 +482,33 @@ public:
         plugin._configLoaded.store(true, std::memory_order_release);
     }
 
+    static void RestoreCachedVideoHandle(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        const char* port, int32_t handle)
+    {
+        std::lock_guard<std::mutex> lock(plugin._configMutex);
+        plugin._videoPortHandles[port] = handle;
+        plugin._configLoaded.store(true, std::memory_order_release);
+    }
+
+    static void ResetResolutionCache(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.isResCacheUpdated = false;
+    }
+
+    static void SetConnectedDisplayCache(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.isDisplayConnectedCacheUpdated = true;
+    }
+
+    static void ResetConnectedDisplayCache(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.isDisplayConnectedCacheUpdated = false;
+    }
+
     static void SetArcState(WPEFramework::Plugin::DisplaySettings& plugin, int value)
     {
         std::lock_guard<std::mutex> lock(plugin.m_AudioDeviceStatesUpdateMutex);
@@ -4398,4 +4425,139 @@ TEST_F(DisplaySettingsAudioTest, SoundMode_Hdmi0_SurroundModeWithoutSurroundCapa
     InitPlugin();
 
     EXPECT_EQ("AUTO (Stereo)", SoundMode("{\"audioPort\":\"HDMI0\"}"));
+}
+
+TEST_F(DisplaySettingsAudioTest, AttachmentResolutionAndEmptyPortFallbackScenarios)
+{
+    videoPorts.push_back(
+        MakeVideoPort(VideoPortApi::DS_VIDEO_PORT_TYPE_INTERNAL));
+    SetHdmiConnected(true);
+    SetInternalConnected(true);
+    InitPlugin();
+
+    WPEFramework::Plugin::VideoPortResolution resolution{};
+    resolution.name = "1080p60";
+    resolution.pixelResolution =
+        VideoPortApi::DS_VIDEO_PIXELRES_1920X1080;
+    DisplaySettingsL1TestAccess::StoreVideoResolutions(
+        *plugin, VideoPortApi::DS_VIDEO_PORT_TYPE_HDMI, {resolution});
+
+    Call("getSupportedResolutions", "{\"videoDisplay\":\"HDMI0\"}");
+    Call("getSupportedSettopResolutions", "{}");
+    SetHdmiConnected(false);
+    DisplaySettingsL1TestAccess::ResetConnectedDisplayCache(*plugin);
+    Call("getSoundMode", "{}");
+    Call("setSoundMode", "{\"soundMode\":\"auto\"}");
+
+    ON_CALL(*displayMock, GetDisplay(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("readEDID", "{}");
+}
+
+TEST_F(DisplaySettingsAudioTest, AttachmentGetterAndSetterNegativeScenarios)
+{
+    InitPlugin();
+
+    ON_CALL(*audioMock, GetAudioVolumeLeveller(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getVolumeLeveller", "{\"audioPort\":\"HDMI0\"}");
+    CallV2("getVolumeLeveller", "{\"audioPort\":\"HDMI0\"}");
+
+    ON_CALL(*audioMock, GetAudioSurroundVirtualizer(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getSurroundVirtualizer", "{\"audioPort\":\"HDMI0\"}");
+    CallV2("getSurroundVirtualizer", "{\"audioPort\":\"HDMI0\"}");
+
+    Call("getVolumeLevel", "{\"audioPort\":\"HDMI_ARC0\"}");
+
+    ON_CALL(*audioMock, EnableAudioSurroundDecoder(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("enableSurroundDecoder",
+         "{\"audioPort\":\"HDMI0\",\"surroundDecoderEnable\":true}");
+    ON_CALL(*audioMock, SetAudioCompression(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("setMS12AudioCompression",
+         "{\"audioPort\":\"HDMI0\",\"compresionLevel\":\"5\"}");
+
+    Call("setAudioDucking",
+         "{\"audioPort\":\"HDMI0\",\"mode\":\"attenuate\","
+         "\"enable\":true,\"relative\":false,\"volume\":1.1}");
+
+    ON_CALL(*videoPortMock, IsVideoPortEnabled(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getEnableVideoPort", "{\"videoDisplay\":\"HDMI0\"}");
+    ON_CALL(*videoPortMock, GetTVHDRCapabilities(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getTvHDRSupport", "{}");
+    ON_CALL(*videoPortMock, GetColorDepthCapabilities(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getColorDepthCapabilities", "{\"videoDisplay\":\"HDMI0\"}");
+    ON_CALL(*videoPortMock, GetColorDepthCapabilities(_, _))
+        .WillByDefault(DoAll(
+            SetArgReferee<1>(static_cast<uint32_t>(
+                VideoPortApi::DisplayColorDepth::DS_DISPLAY_COLORDEPTH_AUTO)),
+            Return(Core::ERROR_NONE)));
+    Call("getColorDepthCapabilities", "{\"videoDisplay\":\"HDMI0\"}");
+
+    ON_CALL(*videoPortMock, GetVideoPortResolution(_, _, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    DisplaySettingsL1TestAccess::ResetResolutionCache(*plugin);
+    Call("getCurrentResolution", "{\"videoDisplay\":\"HDMI0\"}");
+
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, true);
+    DisplaySettingsL1TestAccess::SetDeviceConnected(*plugin, false);
+    DisplaySettingsL1TestAccess::SetDeviceType(
+        *plugin, static_cast<int>(
+            Audio::AudioARCType::AUDIO_ARCTYPE_EARC));
+    Call("setEnableAudioPort",
+         "{\"audioPort\":\"HDMI_ARC0\",\"enable\":false}");
+    DisplaySettingsL1TestAccess::SetArcEnabled(*plugin, false);
+    DisplaySettingsL1TestAccess::SetDeviceType(
+        *plugin, static_cast<int>(
+            Audio::AudioARCType::AUDIO_ARCTYPE_ARC));
+    DisplaySettingsL1TestAccess::SetCecEnabled(*plugin, false);
+
+    DisplaySettingsL1TestAccess::QueueMessage(
+        *plugin, static_cast<Plugin::DisplaySettings::msg_t>(0x7FFF));
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+}
+
+TEST_F(DisplaySettingsAudioTest, AttachmentUnavailableInterfaceAndInvalidHandleScenarios)
+{
+    InitPlugin();
+    Call("getTvHDRSupport", "{}");
+    DisplaySettingsL1TestAccess::CloseDeviceSettings(*plugin);
+
+    DisplaySettingsL1TestAccess::RestoreCachedAudioHandle(
+        *plugin, "HDMI0", kHdmiHandle);
+    Call("enableSurroundDecoder",
+         "{\"audioPort\":\"HDMI0\",\"surroundDecoderEnable\":true}");
+    Call("setMS12AudioCompression",
+         "{\"audioPort\":\"HDMI0\",\"compresionLevel\":\"5\"}");
+
+    DisplaySettingsL1TestAccess::RestoreCachedVideoHandle(
+        *plugin, "HDMI0", kVideoHdmiHandle);
+    DisplaySettingsL1TestAccess::ResetResolutionCache(*plugin);
+    DisplaySettingsL1TestAccess::SetConnectedDisplayCache(*plugin);
+    Call("getCurrentResolution", "{\"videoDisplay\":\"HDMI0\"}");
+    Call("getTvHDRSupport", "{}");
+    Call("getEnableVideoPort", "{\"videoDisplay\":\"HDMI0\"}");
+    Call("getColorDepthCapabilities", "{\"videoDisplay\":\"HDMI0\"}");
+
+    DisplaySettingsL1TestAccess::RestoreCachedAudioHandle(
+        *plugin, "HDMI0", INVALID_DS_HANDLE);
+    Call("enableSurroundDecoder",
+         "{\"audioPort\":\"HDMI0\",\"surroundDecoderEnable\":true}");
+    Call("setMS12AudioCompression",
+         "{\"audioPort\":\"HDMI0\",\"compresionLevel\":\"5\"}");
+
+    DisplaySettingsL1TestAccess::RestoreCachedVideoHandle(
+        *plugin, "HDMI0", INVALID_DS_HANDLE);
+    Call("getCurrentResolution", "{\"videoDisplay\":\"HDMI0\"}");
+    Call("getTvHDRSupport", "{}");
+    Call("getEnableVideoPort", "{\"videoDisplay\":\"HDMI0\"}");
+    Call("getColorDepthCapabilities", "{\"videoDisplay\":\"HDMI0\"}");
+
+    Call("readEDID", "{}");
+    Call("readHostEDID", "{}");
 }
