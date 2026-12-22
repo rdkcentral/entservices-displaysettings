@@ -25,6 +25,7 @@
 #include <dlfcn.h>
 #include <list>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -349,6 +350,19 @@ public:
         WPEFramework::Plugin::DisplaySettings& plugin)
     {
         plugin.m_clientRegisteredEventNames.clear();
+    }
+
+    static void AddCecSubscription(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        const char* eventName)
+    {
+        plugin.m_clientRegisteredEventNames.emplace_back(eventName);
+    }
+
+    static void StopCecAndUnsubscribe(
+        WPEFramework::Plugin::DisplaySettings& plugin)
+    {
+        plugin.stopCecTimeAndUnsubscribeEvent();
     }
 
     static void QueueMessage(WPEFramework::Plugin::DisplaySettings& plugin,
@@ -4560,4 +4574,28 @@ TEST_F(DisplaySettingsAudioTest, AttachmentUnavailableInterfaceAndInvalidHandleS
 
     Call("readEDID", "{}");
     Call("readHostEDID", "{}");
+}
+
+TEST_F(DisplaySettingsAudioTest, AttachmentCecStatusExceptionsAreContained)
+{
+    InitPlugin();
+
+    EXPECT_CALL(service, QueryInterfaceByCallsign(
+        ::testing::Eq(static_cast<uint32_t>(PluginHost::IShell::ID)),
+        ::testing::Eq(std::string("org.rdk.HdmiCecSink"))))
+        .Times(static_cast<int>(audioPorts.size() + 1))
+        .WillRepeatedly(::testing::Throw(
+            std::runtime_error("simulated CEC service query failure")));
+
+    DisplaySettingsL1TestAccess::InitAudioPorts(*plugin);
+}
+
+TEST_F(DisplaySettingsAudioTest, AttachmentCecClientUnsubscribesRegisteredEvents)
+{
+    InitPlugin();
+    DisplaySettingsL1TestAccess::InitializeHdmiCecClient(*plugin);
+    DisplaySettingsL1TestAccess::AddCecSubscription(
+        *plugin, "simulatedCecEvent");
+
+    DisplaySettingsL1TestAccess::StopCecAndUnsubscribe(*plugin);
 }
