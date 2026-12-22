@@ -75,6 +75,10 @@ using PortStatusIterator = HdmiInApi::IHDMIInPortConnectionStatusIterator;
 using CodecProfile = VideoDevice::VideoCodecProfileSupport;
 using CodecIterator = VideoDevice::IDeviceSettingsVideoCodecProfileSupportIterator;
 using CodecIteratorImpl = RPC::IteratorType<CodecIterator>;
+using Ms12Profile = Audio::MS12AudioProfile;
+using Ms12ProfileIterator =
+    Audio::IDeviceSettingsAudioMS12AudioProfileIterator;
+using Ms12ProfileIteratorImpl = RPC::IteratorType<Ms12ProfileIterator>;
 using CodecProfile = VideoDevice::VideoCodecProfileSupport;
 using CodecIterator = VideoDevice::IDeviceSettingsVideoCodecProfileSupportIterator;
 using CodecIteratorImpl = RPC::IteratorType<CodecIterator>;
@@ -3923,6 +3927,44 @@ TEST_F(DisplaySettingsAudioTest, CoversRemainingParserScartAndHdrCapabilityBranc
     ON_CALL(*videoDeviceMock, GetHDRCapabilities(_, _))
         .WillByDefault(Return(Core::ERROR_GENERAL));
     Call("getVideoFormat", "{\"videoPort\":\"HDMI0\"}");
+}
+
+TEST_F(DisplaySettingsAudioTest, CoversPopulatedMs12ProfileIterator)
+{
+    const std::list<Ms12Profile> profiles = {
+        [] {
+            Ms12Profile profile{};
+            profile.audioProfile = "Movie";
+            return profile;
+        }(),
+        [] {
+            Ms12Profile profile{};
+            profile.audioProfile = "Night";
+            return profile;
+        }()
+    };
+    ON_CALL(*audioMock, GetAudioMS12ProfileList(_, _))
+        .WillByDefault([profiles](
+            const int32_t,
+            Ms12ProfileIterator*& iterator) {
+            iterator =
+                Core::Service<Ms12ProfileIteratorImpl>::Create<
+                    Ms12ProfileIterator>(profiles);
+            return Core::ERROR_NONE;
+        });
+    InitPlugin();
+
+    JsonObject result;
+    ASSERT_TRUE(result.FromString(Call(
+        "getSupportedMS12AudioProfiles",
+        "{\"audioPort\":\"HDMI0\"}")));
+    ASSERT_TRUE(result.HasLabel("supportedMS12AudioProfiles"));
+    EXPECT_EQ(2u, result["supportedMS12AudioProfiles"].Array().Length());
+
+    ON_CALL(*audioMock, GetAudioMS12ProfileList(_, _))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+    Call("getSupportedMS12AudioProfiles",
+         "{\"audioPort\":\"HDMI0\"}");
 }
 
 TEST_F(DisplaySettingsAudioTest, CoversRemainingArcPowerAndSadFailureBranches)
