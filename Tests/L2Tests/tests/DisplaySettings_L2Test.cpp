@@ -292,6 +292,16 @@ public:
         plugin.OnDSAudioOutHotPlug(portType, 0, connected);
     }
 
+    static void AudioPortStateChanged(
+        WPEFramework::Plugin::DisplaySettings& plugin,
+        uint32_t state)
+    {
+        plugin.dispatchEvent(
+            WPEFramework::Plugin::DisplaySettings::
+                EV_AUDIO_PORT_STATE_CHANGED,
+            std::make_tuple(state));
+    }
+
     static void ResolutionChanged(
         WPEFramework::Plugin::DisplaySettings& plugin,
         int width,
@@ -3096,6 +3106,92 @@ TEST_F(DisplaySettingsL2Test, ExpandsHotPlugConnectedAndSadStateTransitions)
     DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
     DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
     WaitForEventDispatch();
+}
+
+TEST_F(DisplaySettingsL2Test, CoversInitArcAndEveryZoomSwitchBranch)
+{
+    Plugin::DisplaySettings* displaySettings =
+        Plugin::DisplaySettings::_instance;
+    ASSERT_NE(displaySettings, nullptr);
+    ActivateAndWait("org.rdk.HdmiCecSink");
+
+    JsonObject configure;
+    configure["success"] = true;
+    configure["enabled"] = true;
+    configure["connected"] = true;
+    JsonObject configureResult;
+    ASSERT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+        "org.rdk.HdmiCecSink.1", "setTestResult",
+        configure, configureResult));
+
+    DisplaySettingsL2TestAccess::SetArcState(
+        *displaySettings, true,
+        static_cast<int>(
+            Exchange::IDeviceSettingsAudio::AudioARCType::AUDIO_ARCTYPE_ARC),
+        false, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_CLEARED);
+    DisplaySettingsL2TestAccess::SetCecRuntimeState(
+        *displaySettings, false, true);
+    DisplaySettingsL2TestAccess::InitAudioPorts(*displaySettings);
+    DisplaySettingsL2TestAccess::AudioPortStateChanged(
+        *displaySettings,
+        static_cast<uint32_t>(
+            Exchange::IDeviceSettingsAudio::
+                AUDIO_PORT_STATE_INITIALIZED));
+    WaitForEventDispatch();
+
+    ON_CALL(*p_dsAudioHalMock,
+            dsAudioOutIsConnected(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Invoke(
+            [](intptr_t, bool* connected) {
+                *connected = false;
+                return dsERR_NONE;
+            }));
+    DisplaySettingsL2TestAccess::SetArcState(
+        *displaySettings, true,
+        static_cast<int>(
+            Exchange::IDeviceSettingsAudio::AudioARCType::AUDIO_ARCTYPE_ARC),
+        false, Plugin::DisplaySettings::AUDIO_DEVICE_SAD_UPDATED);
+    JsonObject ports;
+    JsonObject portResult;
+    EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+        kDisplaySettingsCallsign, "getConnectedAudioPorts",
+        ports, portResult));
+
+    const std::vector<dsVideoZoom_t> zooms = {
+        static_cast<dsVideoZoom_t>(0),
+        static_cast<dsVideoZoom_t>(1),
+        static_cast<dsVideoZoom_t>(2),
+        static_cast<dsVideoZoom_t>(3),
+        static_cast<dsVideoZoom_t>(4),
+        static_cast<dsVideoZoom_t>(5),
+        static_cast<dsVideoZoom_t>(8),
+        static_cast<dsVideoZoom_t>(9),
+        static_cast<dsVideoZoom_t>(10),
+        static_cast<dsVideoZoom_t>(11),
+        static_cast<dsVideoZoom_t>(99)
+    };
+    for (const auto zoom : zooms) {
+        ON_CALL(*p_dsVideoDeviceHalMock,
+                dsGetDFC(::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [zoom](intptr_t, dsVideoZoom_t* value) {
+                    *value = zoom;
+                    return dsERR_NONE;
+                }));
+        JsonObject parameters;
+        JsonObject result;
+        EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+            kDisplaySettingsCallsign, "getZoomSetting",
+            parameters, result));
+    }
+    ON_CALL(*p_dsVideoDeviceHalMock,
+            dsGetDFC(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(dsERR_GENERAL));
+    JsonObject zoomFailure;
+    JsonObject zoomResult;
+    EXPECT_EQ(Core::ERROR_NONE, InvokeServiceMethod(
+        kDisplaySettingsCallsign, "getZoomSetting",
+        zoomFailure, zoomResult));
 }
 
 TEST_F(DisplaySettingsL2Test, CoversExactL2NegativeStateAndHalBranches)
