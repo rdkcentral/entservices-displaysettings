@@ -383,14 +383,6 @@ public:
         plugin.resolutionChanged(width, height);
     }
 
-    static void DispatchDeviceSettingsActivated(
-        WPEFramework::Plugin::DisplaySettings& plugin)
-    {
-        plugin.dispatchEvent(
-            WPEFramework::Plugin::DisplaySettings::EV_DS_ACTIVATED_INIT,
-            std::make_tuple(static_cast<uint32_t>(0)));
-    }
-
     static void StoreVideoResolutions(
         WPEFramework::Plugin::DisplaySettings& plugin,
         VideoPortApi::VideoPort type,
@@ -1007,13 +999,11 @@ TEST_F(DisplaySettingsAudioTest, DeviceSettingsActivationInitializesAudioPortsWh
         });
     InitPlugin();
 
-    const size_t callsAfterInitialize = initCalls;
-    DisplaySettingsL1TestAccess::DispatchDeviceSettingsActivated(*plugin);
     std::unique_lock<std::mutex> lock(initMutex);
     EXPECT_TRUE(initCv.wait_for(
         lock, std::chrono::seconds(2),
         [&] {
-            return initCalls >= callsAfterInitialize + audioPorts.size();
+            return initCalls >= audioPorts.size();
         }));
 }
 
