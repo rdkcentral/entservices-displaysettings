@@ -38,13 +38,17 @@ target_link_libraries(${CEC_TEST_MODULE_NAME} PRIVATE
     ${NAMESPACE}Plugins::${NAMESPACE}Plugins)
 install(TARGETS ${CEC_TEST_MODULE_NAME}
     DESTINATION lib/${STORAGE_DIRECTORY}/plugins)
-set(SAVED_PLUGIN_NAME ${PLUGIN_NAME})
-set(SAVED_MODULE_NAME ${MODULE_NAME})
-set(PLUGIN_NAME ${CEC_TEST_PLUGIN_NAME})
-set(MODULE_NAME ${CEC_TEST_MODULE_NAME})
-write_config(${CEC_TEST_PLUGIN_NAME})
-set(PLUGIN_NAME ${SAVED_PLUGIN_NAME})
-set(MODULE_NAME ${SAVED_MODULE_NAME})
+
+set(CEC_TEST_CONFIG "${CMAKE_CURRENT_BINARY_DIR}/${CEC_TEST_PLUGIN_NAME}.json")
+file(WRITE ${CEC_TEST_CONFIG}
+    "{\n"
+    "  \"precondition\": [],\n"
+    "  \"callsign\": \"org.rdk.HdmiCecSink\",\n"
+    "  \"autostart\": false,\n"
+    "  \"locator\": \"lib/${STORAGE_DIRECTORY}/plugins/lib${CEC_TEST_MODULE_NAME}.so\"\n"
+    "}\n")
+install(FILES ${CEC_TEST_CONFIG}
+    DESTINATION etc/${NAMESPACE}/plugins)
 
 if(PLUGIN_DISPLAYSETTINGS)
     set(SRC_FILES ${SRC_FILES} tests/DisplaySettings_L2Test.cpp)

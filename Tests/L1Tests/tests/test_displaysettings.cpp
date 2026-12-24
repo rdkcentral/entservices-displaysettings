@@ -508,19 +508,21 @@ public:
     static void ResetResolutionCache(
         WPEFramework::Plugin::DisplaySettings& plugin)
     {
-        plugin.isResCacheUpdated = false;
+        plugin.OnDSResolutionPreChange();
     }
 
     static void SetConnectedDisplayCache(
         WPEFramework::Plugin::DisplaySettings& plugin)
     {
-        plugin.isDisplayConnectedCacheUpdated = true;
+        (void)plugin.isDisplayConnected("HDMI0");
     }
 
     static void ResetConnectedDisplayCache(
         WPEFramework::Plugin::DisplaySettings& plugin)
     {
-        plugin.isDisplayConnectedCacheUpdated = false;
+        plugin.OnDSDisplayHDMIHotPlug(
+            static_cast<uint32_t>(
+                Exchange::IDeviceSettingsDisplay::DS_DISPLAY_EVENT_CONNECTED));
     }
 
     static void SetArcState(WPEFramework::Plugin::DisplaySettings& plugin, int value)
@@ -4580,14 +4582,24 @@ TEST_F(DisplaySettingsAudioTest, AttachmentCecStatusExceptionsAreContained)
 {
     InitPlugin();
 
+    unsigned int cecServiceQueries = 0;
     EXPECT_CALL(service, QueryInterfaceByCallsign(
         ::testing::Eq(static_cast<uint32_t>(PluginHost::IShell::ID)),
         ::testing::Eq(std::string("org.rdk.HdmiCecSink"))))
-        .Times(static_cast<int>(audioPorts.size() + 1))
-        .WillRepeatedly(::testing::Throw(
-            std::runtime_error("simulated CEC service query failure")));
+        .Times(::testing::AtLeast(7))
+        .WillRepeatedly(::testing::Invoke(
+            [&cecServiceQueries](
+                const uint32_t, const string&) -> void* {
+                ++cecServiceQueries;
+                if (cecServiceQueries > 3) {
+                    return nullptr;
+                }
+                throw std::runtime_error(
+                    "simulated CEC service query failure");
+            }));
 
-    DisplaySettingsL1TestAccess::InitAudioPorts(*plugin);
+    EXPECT_NO_THROW(
+        DisplaySettingsL1TestAccess::InitAudioPorts(*plugin));
 }
 
 TEST_F(DisplaySettingsAudioTest, AttachmentCecClientUnsubscribesRegisteredEvents)

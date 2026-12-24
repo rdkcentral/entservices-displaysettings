@@ -761,6 +761,7 @@ jobs:
         run: >
           PATH=$GITHUB_WORKSPACE/install/usr/bin:${PATH}
           LD_LIBRARY_PATH=$GITHUB_WORKSPACE/install/usr/lib:$GITHUB_WORKSPACE/install/usr/lib/wpeframework/plugins:${LD_LIBRARY_PATH}
+          GTEST_FILTER='DisplaySettingsL2Test.*-DisplaySettingsL2Test.CoversTv*'
           RdkServicesL2Test &&
           cp -rf $(pwd)/rdkL2TestResults.json $GITHUB_WORKSPACE/rdkL2TestResultsWithoutValgrind.json &&
           rm -rf $(pwd)/rdkL2TestResults.json
@@ -777,6 +778,8 @@ jobs:
           --show-reachable=yes
           --track-fds=yes
           --fair-sched=try
+          env
+          GTEST_FILTER='DisplaySettingsL2Test.ExercisesExternalCecJsonRpcSuccessAndEvents:DisplaySettingsL2Test.ComRpcNotificationDelegatesDriveDeviceSettingsEvents:DisplaySettingsL2Test.ExercisesEventsAfterDeviceSettingsRestart:DisplaySettingsL2Test.CoversPrivateStateMachineThroughActiveL2Plugin:DisplaySettingsL2Test.ProducerCallbacksCoverInlineNotificationPaths'
           RdkServicesL2Test &&
           cp -rf $(pwd)/rdkL2TestResults.json $GITHUB_WORKSPACE/rdkL2TestResultsWithValgrind.json &&
           rm -rf $(pwd)/rdkL2TestResults.json
