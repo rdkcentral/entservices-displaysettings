@@ -705,6 +705,16 @@ protected:
 
     void ConfigurePowerManagerHal()
     {
+        ON_CALL(*p_rfcApiImplMock,
+                getRFCParameter(::testing::_, ::testing::_, ::testing::_))
+            .WillByDefault(::testing::Invoke(
+                [](char*, const char* name, RFC_ParamData_t* value) {
+                    if (strcmp(name, "RFC_ENABLE_ThermalProtection") == 0) {
+                        strcpy(value->value, "false");
+                        return WDMP_SUCCESS;
+                    }
+                    return WDMP_FAILURE;
+                }));
         ON_CALL(*p_powerManagerHalMock, PLAT_DS_INIT())
             .WillByDefault(::testing::Return(DEEPSLEEPMGR_SUCCESS));
         ON_CALL(*p_powerManagerHalMock, PLAT_INIT())

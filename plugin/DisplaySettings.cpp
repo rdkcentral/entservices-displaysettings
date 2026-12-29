@@ -1154,14 +1154,49 @@ namespace Plugin {
                 // DS_IARM: vPort.isDisplayConnected() — use isDisplayConnected() wrapper
                 if (isDisplayConnected(entry.name)) {
                     LOGINFO("Display is connected for video port '%s' (type=%d, index=%d)", entry.name.c_str(), entry.type, entry.index);
-                    std::vector<VideoPortResolution> resolutions;
-                    if (DSHelper::getVideoPortResolutionsForType(entry.type, resolutions)) {
-                        for (const auto& res : resolutions) {
-                            vectorSet(supportedResolutions, res.name);
+                    bool loadedFromEdid = false;
+                    const int32_t displayHandle = DSHelper::getCachedDisplayHandle(entry.name);
+                    auto* display = DSHelper::AcquireSubInterface<Exchange::IDeviceSettingsDisplay>();
+                    if (display != nullptr && INVALID_DS_HANDLE != displayHandle) {
+                        Exchange::IDeviceSettingsDisplay::DisplayEDID edid {};
+                        Exchange::IDeviceSettingsDisplay::IDSVideoPortResolutionIterator* resolutionList = nullptr;
+                        const Core::hresult result = display->GetDisplayEdid(
+                            displayHandle, edid, resolutionList);
+                        if (result == Core::ERROR_NONE && resolutionList != nullptr) {
+                            Exchange::IDeviceSettingsDisplay::DisplayVideoPortResolution resolution {};
+                            while (resolutionList->Next(resolution)) {
+                                if (!resolution.name.empty()) {
+                                    vectorSet(supportedResolutions, resolution.name);
+                                }
+                            }
+                            loadedFromEdid = !supportedResolutions.empty();
+                        } else if (result != Core::ERROR_NONE) {
+                            LOGWARN("GetDisplayEdid failed for video port '%s' (handle=%d), "
+                                    "falling back to platform resolutions, Error=%d",
+                                    entry.name.c_str(), displayHandle, static_cast<int>(result));
                         }
+                        if (resolutionList != nullptr) {
+                            resolutionList->Release();
+                        }
+                    } else {
+                        LOGWARN("Display handle/interface unavailable for video port '%s'; "
+                                "falling back to platform resolutions",
+                                entry.name.c_str());
                     }
-                    else {
-                        LOGWARN("No resolutions found for video port '%s' (type=%d, index=%d)", entry.name.c_str(), entry.type, entry.index);
+                    if (display != nullptr) {
+                        display->Release();
+                    }
+
+                    if (!loadedFromEdid) {
+                        std::vector<VideoPortResolution> resolutions;
+                        if (DSHelper::getVideoPortResolutionsForType(entry.type, resolutions)) {
+                            for (const auto& res : resolutions) {
+                                vectorSet(supportedResolutions, res.name);
+                            }
+                        } else {
+                            LOGWARN("No resolutions found for video port '%s' (type=%d, index=%d)",
+                                    entry.name.c_str(), entry.type, entry.index);
+                        }
                     }
                 }
                 else {
