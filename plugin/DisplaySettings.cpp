@@ -115,7 +115,7 @@ namespace {
 namespace Plugin {
 
     namespace {
-        // Display Settings should use inter faces
+        // Display Settings  should use inter faces
 #ifndef USE_THUNDER_R4
         class Job : public Core::IDispatchType<void> {
 #else
